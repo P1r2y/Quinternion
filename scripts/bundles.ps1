@@ -27,7 +27,9 @@ function Write-QuinternionArchive {
 
 if ($IncludeServer) {
     & (Join-Path $PSScriptRoot 'release.ps1') -ServerZipOnly
-    Write-Output (Join-Path $root "release/$version/Quinternion-$version-Server.zip")
+    foreach($lang in 'en','zh-CN'){
+        Write-Output (Join-Path $root "release/$version/Quinternion-$version-Server-$lang.zip")
+    }
 }
 Write-QuinternionArchive -Name "$productName-$version-Windows-x64.zip" -Source 'release' -Prefix '' -Files @(
     "$productName-$version.exe"

@@ -67,17 +67,17 @@ fn numbers(s: &str) -> Result<[u32;3]> {
     if parts.next().is_some() {return Err(INVALID)}
     Ok(a)
 }
-fn offer(body: &[u8], lang: &str, installed:&str) -> Result<Option<Offer>> {
+fn offer(body: &[u8], installed:&str) -> Result<Option<Offer>> {
     let signed:Envelope=serde_json::from_slice(body).map_err(|_|INVALID)?;
     if !verify(signed.payload.as_bytes(),&hex::decode(signed.signature).map_err(|_|INVALID)?) {
         return Err(INVALID)
     }
     let mut data:Manifest=serde_json::from_str(&signed.payload).map_err(|_|INVALID)?;
     if data.project!="P1r2y/Quinternion" {return Err(INVALID)}
-    let Some(asset)=data.files.remove(&format!("windows-{lang}")) else {return Ok(None)};
+    let Some(asset)=data.files.remove("windows") else {return Ok(None)};
     if numbers(&asset.version)?>numbers(&data.version)? {return Err(INVALID)}
     if numbers(&asset.version)?<=numbers(installed)? {return Ok(None)}
-    if asset.name!=format!("Quinternion-{}-{lang}.exe.gz", asset.version)
+    if asset.name!=format!("Quinternion-{}.exe.gz", asset.version)
         || asset.size==0 || asset.size>LIMIT || asset.sha256.len()!=64 {return Err(INVALID)}
     Ok(Some(Offer{version:asset.version.clone(),asset,releases:data.releases}))
 }
@@ -116,8 +116,7 @@ pub async fn update_check(state:tauri::State<'_,Updates>)->Result<String>{
     *state.verified.lock().map_err(|_|INVALID)?=None;
     let Some(bytes)=get(format!("{SOURCE}/latest/download/Quinternion-update.json"),65536).await?
         else {return Ok("unpublished".into())};
-    let lang=option_env!("QUINTERNION_LANG").unwrap_or("en");
-    let Some(item)=offer(&bytes,lang,VERSION)? else{return Ok("current".into())};
+    let Some(item)=offer(&bytes,VERSION)? else{return Ok("current".into())};
     let version=serde_json::json!({"version":item.version,"releases":item.releases}).to_string();
     *state.offer.lock().map_err(|_|INVALID)?=Some(item);
     Ok(version)
@@ -168,20 +167,18 @@ mod tests {
         let record = root.join("versions").join(VERSION).join("Quinternion-update.json");
         if !record.exists() { return; } // An unreleased change may have no manifest yet.
         let signed = fs::read(record).unwrap();
-        for locale in ["en","zh-CN"] {
-            let update = offer(&signed, locale, "0.0.0").unwrap().unwrap();
-            assert!(offer(&signed, locale, VERSION).unwrap().is_none());
-            let blob = root.join("release").join(&update.version).join(&update.asset.name);
-            if blob.exists() {
-                let mut bytes=fs::read(blob).unwrap();
-                let image=decompress(&bytes,&update.asset).unwrap();
-                assert!(image.starts_with(b"MZ"));
-                bytes[0]^=1;
-                assert!(decompress(&bytes,&update.asset).is_err());
-            }
+        let update = offer(&signed, "0.0.0").unwrap().unwrap();
+        assert!(offer(&signed, VERSION).unwrap().is_none());
+        let blob = root.join("release").join(&update.version).join(&update.asset.name);
+        if blob.exists() {
+            let mut bytes=fs::read(blob).unwrap();
+            let image=decompress(&bytes,&update.asset).unwrap();
+            assert!(image.starts_with(b"MZ"));
+            bytes[0]^=1;
+            assert!(decompress(&bytes,&update.asset).is_err());
         }
         let mut altered:serde_json::Value=serde_json::from_slice(&signed).unwrap();
         altered["payload"]=format!("{} ",altered["payload"].as_str().unwrap()).into();
-        assert!(offer(&serde_json::to_vec(&altered).unwrap(),"en","0.0.0").is_err());
+        assert!(offer(&serde_json::to_vec(&altered).unwrap(),"0.0.0").is_err());
     }
 }

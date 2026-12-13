@@ -78,7 +78,9 @@ const messages = {
   unmanaged: ['Run the server with node start.mjs to update here.', '请用 node start.mjs 启动服务后再更新'],
 };
 
-let zh = (localStorage.getItem('admin-language') || navigator.language).startsWith('zh');
+const initialLanguage = root.dataset.language;
+const fallback = initialLanguage === 'auto' || !initialLanguage ? navigator.language : initialLanguage;
+let zh = (localStorage.getItem('admin-language') || fallback).startsWith('zh');
 let dark = (localStorage.getItem('admin-theme') || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light')) === 'dark';
 const t = key => messages[key]?.[zh ? 1 : 0] || key;
 const labelTeam = id => id === 'default' ? t('defaultTeam') : id;

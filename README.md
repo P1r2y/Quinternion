@@ -1,7 +1,9 @@
 # Quinternion
 
+**English** · [简体中文](README.zh-CN.md)
+
 [![CI](https://github.com/P1r2y/Quinternion/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/P1r2y/Quinternion/actions/workflows/ci.yml)
-[![Version 0.9.7](https://img.shields.io/badge/version-0.9.7-2463a6?style=flat-square)](package.json)
+[![Version 0.9.8](https://img.shields.io/badge/version-0.9.8-2463a6?style=flat-square)](package.json)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](src-tauri/Cargo.toml)
 [![CodeMirror 6](https://img.shields.io/badge/CodeMirror-6-D33B33?style=flat-square&logo=codemirror&logoColor=white)](editor.js)
 [![Node.js 24](https://img.shields.io/badge/Node.js-24-417E38?style=flat-square&logo=nodedotjs&logoColor=white)](server/README.md)
@@ -13,11 +15,13 @@ Keep your outline, characters, plot threads, calendar, and maps beside your draf
 
 ## Quick start
 
-[Download Quinternion](https://github.com/P1r2y/Quinternion/releases/download/v0.9.7/Quinternion-0.9.7.zip) · [Server only](https://github.com/P1r2y/Quinternion/releases/download/v0.9.7/Quinternion-0.9.7-Server.zip) · [Version history](versions/README.md)
+[Windows x64](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8.exe) · [Android](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8.apk) · [Full ZIP](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8.zip) · [Version history](versions/README.md)
 
-Extract the ZIP and choose **en** or **zh-CN**. Run the EXE or install the APK. Switch languages in **Settings**. No account is required.
+No account is required. The app follows your system language on first launch. Switch between English and Simplified Chinese in **Settings**.
 
-One [server](server/README.md) can host several teams and books. Each book has a separate address, code, and database.
+**Self-hosting**　[English server](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8-Server-en.zip) · [Chinese server](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8-Server-zh-CN.zip) · [Setup guide](server/README.md)
+
+One server can host several teams and books. Each book has a separate address, access code, and database.
 
 To build on Windows, install the [prerequisites](docs/build.md) first.
 
@@ -37,7 +41,7 @@ npm start
 
 ## Contributing
 
-Bug reports, small fixes, and clearer examples are welcome. Use a blank project to reproduce issues and keep private drafts out of reports. Run `npm run check` before opening a pull request.
+[Bug reports](https://github.com/P1r2y/Quinternion/issues/new), small fixes, and clearer examples are welcome. Reproduce issues in a blank project with invented text. Keep private drafts and access codes out of reports. Run `npm run check` before opening a pull request.
 
 ## License
 

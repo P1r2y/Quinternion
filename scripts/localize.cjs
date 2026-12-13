@@ -7,8 +7,6 @@ const words = require('./english.json');
 const root = path.resolve(__dirname,'..');
 const han = /[\u3400-\u9fff]/;
 const phrases = Object.keys(words).filter(s=>/[^一-鿿]/.test(s)).sort((a,b)=>b.length-a.length);
-const language = process.env.QUINTERNION_LANG || 'en';
-if (!['en','zh-CN'].includes(language)) throw Error('Unsupported release language');
 
 function english(s, strict=true) {
   if (!han.test(s)) return s;
@@ -76,7 +74,6 @@ function bootstrap(){
     .replace('__NATIVE_LABELS__',()=>JSON.stringify(native))
     .replace('__SHELL_LABELS__',()=>JSON.stringify(labels))
     .replace('__VERSION__',require('../package.json').version)
-    .replace('__PREVIEW__',String(process.argv.includes('--ui-preview')))
-    .replace('__DEFAULT_LANGUAGE__',language);
+    .replace('__PREVIEW__',String(process.argv.includes('--ui-preview')));
 }
-module.exports={plugin,js,css,bootstrap,language,english};
+module.exports={plugin,js,css,bootstrap,english};

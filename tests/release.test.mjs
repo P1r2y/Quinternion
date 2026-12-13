@@ -7,6 +7,38 @@ import locales from '../scripts/localize.cjs';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
+test('one client honors the system language and a saved preference overrides it', () => {
+  const bootstrap=locales.bootstrap();
+  for(const [language, preference, expected] of [
+    ['zh-CN',null,'zh-CN'],['zh-Hant',null,'zh-CN'],['en-US',null,'en'],
+    ['fr-FR',null,'en'],['zh-CN','en','en'],['en-US','zh-CN','zh-CN']
+  ]){
+    const scope={
+      window:{},navigator:{language},localStorage:{getItem:()=>preference},
+      document:{documentElement:{style:{setProperty(){}}},body:{querySelectorAll:()=>[]},
+        getElementById:()=>({setAttribute(){}})}
+    };
+    runInNewContext(bootstrap,scope);
+    assert.equal(scope.document.documentElement.lang,expected);
+    assert.equal(scope.window.Locale.en,expected==='en');
+  }
+});
+
+test('both READMEs link the same clients and the two server packages', () => {
+  const files=['README.md','README.zh-CN.md'];
+  const downloads=files.map((name,index)=>{
+    const source=read(name);
+    assert.ok(source.includes(']('+files[1-index]+')'));
+    return [...source.matchAll(/https:\/\/github\.com\/P1r2y\/Quinternion\/releases\/download\/[^)]+/g)].map(m=>m[0]).sort();
+  });
+  assert.deepEqual(downloads[0],downloads[1]);
+  for(const ext of ['.exe','.apk','-Server-en.zip','-Server-zh-CN.zip']){
+    const entries=downloads[0].filter(link=>link.endsWith(ext));
+    assert.equal(entries.length,1);
+    assert.match(entries[0].split('/').pop().slice(0,-ext.length),/^Quinternion-\d+\.\d+\.\d+$/);
+  }
+});
+
 test('a UI translation never touches user text or JS property names', () => {
   const source = "const book={正文:input}; result = ['正文', book.正文, " + String.fromCharCode(96) +
     '标题 $' + '{input}' + String.fromCharCode(96) + ']';
@@ -42,10 +74,12 @@ test('the latest published manifest authenticates component versions and rejects
   const release=verifyRelease(record);
   assert.equal(release.version,latest);
   assert.ok(release.releases.some(row=>row.version===latest&&row.en&&row['zh-CN']));
-  for(const key of ['windows-en','windows-zh-CN','android-en','android-zh-CN','server']){
+  assert.deepEqual(Object.keys(release.files).sort(),['android','server','windows']);
+  for(const key of ['windows','android','server']){
     const file=release.files[key];
     assert.match(file.sha256,/^[a-f0-9]{64}$/);
-    assert.equal(file.name.startsWith('Quinternion-'+file.version+'-'),true);
+    const suffix={windows:'.exe.gz',android:'.apk',server:'-server.json.gz'}[key];
+    assert.equal(file.name,'Quinternion-'+file.version+suffix);
   }
   assert.throws(()=>verifyRelease({...record,payload:record.payload+' '}));
 });

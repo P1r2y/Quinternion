@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { setting } from './runtime.mjs';
+import { setting, language } from './runtime.mjs';
 import { version, checkUpdate, stageUpdate } from './updates.mjs';
 
 const digest = value=>createHash('sha256').update(value).digest();
@@ -21,6 +21,7 @@ function assetFor(file) {
   ].find(path=>existsSync(path));
 }
 export function adminHandler({token,provider}) {
+  const locale=language();
   const configured=setting('ADMIN_TOKEN') || (existsSync('admin.key')?readFileSync('admin.key','utf8').trim():'');
   const enabled=/^[a-zA-Z0-9_-]{32,256}$/.test(configured)&&configured!==token;
   const access=digest('Bearer '+configured);
@@ -40,7 +41,10 @@ export function adminHandler({token,provider}) {
       const asset=assetFor(file);
       if (!asset) return send({error:'missing'},404);
       res.setHeader('Content-Type',mime.startsWith('text/')?mime+'; charset=utf-8':mime);
-      res.end(readFileSync(asset));
+      if(file==='admin.html'){
+        const lang=locale==='zh-CN'?'zh-CN':'en';
+        res.end(readFileSync(asset,'utf8').replace('<html lang="en">','<html lang="'+lang+'" data-language="'+locale+'">'));
+      }else res.end(readFileSync(asset));
       return;
     }
     if(req.method!=='POST'||req.url!=='/admin/api')return send({error:'missing'},404);

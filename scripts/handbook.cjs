@@ -10,9 +10,7 @@ const icon=name=>`<i data-symbol="${name}" aria-hidden="true"></i>`;
 
 // Markdown only runs at build time. Preserve the complete example from the
 // original lines (including the wrapper) for editing and clipboard export.
-const chinese=process.env.QUINTERNION_LANG==='zh-CN';
 function labels(text){
-  if(!chinese)return text;
   const names={
     'Wrap your controls in a code fence or a <widget> element.':'请用代码围栏或 <widget> 包住组件',
     'Restore the original code and values':'恢复源码和默认值','Copy the complete widget':'复制完整组件',
@@ -26,6 +24,7 @@ function labels(text){
   for(const [key,value] of Object.entries(names))text=text.replaceAll(key,value);
   return text;
 }
+function contents(chinese){
 const source=read(chinese?'docs/widgets.zh-CN.md':'docs/widgets.md'),lines=source.split('\n');
 const tokens=md.parse(source,{});
 const title=tokens[1].content,subtitle=tokens[4].content;
@@ -66,6 +65,32 @@ const article=chapters.map(({start,id,name},i)=>{
   return `<section class="chapter" id="${id}"><h2><small>${number(i)}</small>${esc(name)}</h2>${body}</section>`;
 }).join('');
 if(examples!==4)throw Error('Expected four working examples');
+return {title,subtitle,nav,article};
+}
+
+// Mount at most one copy of each guide. Switching never replaces edited examples.
+function start(widgets,english,chinese){
+  const pages=new Map(), host=document.getElementById('guide');
+  function show(lang){
+    const en=lang==='en';
+    globalThis.__qiEnglish=en;
+    document.documentElement.lang=lang;
+    Controls.close();
+    let next=pages.get(lang);
+    if(!next){
+      const template=document.getElementById('guide-'+lang);
+      const node=template.content.firstElementChild;
+      host.replaceChildren(node);
+      next={node,title:template.dataset.title,activate:(en?english:chinese)(widgets)};
+      pages.set(lang,next);
+      const toggle=node.querySelector('#language');
+      toggle.onclick=()=>show(en?'zh-CN':'en');
+    }else host.replaceChildren(next.node);
+    document.title=next.title;
+    next.activate();
+  }
+  show(/^zh(?:-|$)/i.test(navigator.language)?'zh-CN':'en');
+}
 
 // This function is compiled into the handbook, with no app bridge or storage.
 function handbook(widgets){
@@ -87,6 +112,7 @@ function handbook(widgets){
   let current,frame;
   function highlight(){
     frame=null;
+    if(!nav.isConnected)return;
     let index=0;
     sections.forEach((section,i)=>{if(section.getBoundingClientRect().top<innerHeight*.32)index=i});
     if(scrollY+innerHeight>=root.scrollHeight-1)index=links.length-1;
@@ -164,7 +190,14 @@ function handbook(widgets){
     };
     view(false);
   }
-  highlight();
+  return ()=>{
+    window.UI={closeMenu};
+    closeMenu();
+    font.onchange();
+    resize(size.value);
+    appearance(root.dataset.theme==='dark');
+    highlight();
+  };
 }
 
 const appCSS=read('workspace.css');
@@ -298,28 +331,40 @@ footer a:hover{text-decoration:underline}
   .chapter>table:has(td:first-child code) td:first-child{width:100%;border:none;padding-bottom:0}
   .chapter>table:has(td:first-child code) thead{display:none}
 }
+#language{font-weight:600}
+@media(max-width:720px){.brand,.settings>span{display:none}}
+@media(max-width:470px){
+  :root{--pad:12px}
+  .settings{gap:3px}
+  .settings button,#language,#theme,#more,#less{padding-inline:5px}
+  #menu{font-size:0;gap:0}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 `;
 
 (async()=>{
 const js=(await build.build({
   plugins:[require('./localize.cjs').plugin],
-  banner:{js:"globalThis.__qiEnglish="+String(!chinese)+";"},
-  stdin:{contents:`import './core.js';import './controls.js';import {widgets} from './widgets.js';(${labels(handbook.toString())})(widgets);`,resolveDir:root},
+  banner:{js:"globalThis.__qiEnglish=!/^zh(?:-|$)/i.test(navigator.language);"},
+  stdin:{contents:`import './core.js';import './controls.js';import {widgets} from './widgets.js';(${start})(widgets,${handbook},${labels(handbook.toString())});`,resolveDir:root},
   bundle:true,write:false,format:'iife',minify:true,target:'chrome105',charset:'utf8'
 })).outputFiles[0].text;
 const digest=crypto.createHash('sha256').update(js).digest('base64');
 const style=build.transformSync(css,{loader:'css',target:'chrome105',minify:true,charset:'utf8'}).code;
 if(/url\((?!["']?data:)|@import/i.test(style))throw Error('Handbook styles must be offline');
-const html=`<!doctype html>
+const head=`<!doctype html>
 <html lang="en" id="top"><head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; font-src data:; style-src 'unsafe-inline'; script-src 'sha256-${digest}'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · ${version}</title>
+<title>Quinternion · ${version}</title>
 <style>${style}</style></head>
-<body><header><div class="wrap">
-  <button id="menu" aria-controls="contents" aria-expanded="false">${icon('list')}Contents</button>
+<body><div id="guide"></div>`;
+function template(lang){
+  const zh=lang==='zh-CN';
+  const {title,subtitle,nav,article}=contents(zh);
+  const html=`<div><header><div class="wrap">
+  <button id="menu" aria-label="Contents" aria-controls="contents" aria-expanded="false">${icon('list')}Contents</button>
   <a href="#top" class="brand">${icon('book')}${esc(productName)}<small>${version}</small></a>
   <div class="settings" role="group" aria-label="Example settings">
     <span>Font</span>
@@ -336,6 +381,7 @@ const html=`<!doctype html>
       <button id="more" aria-label="Larger text">${icon('plus')}</button>
     </div>
     <button id="theme" aria-label="Change theme"></button>
+    <button id="language" lang="${zh?'en':'zh-CN'}">${zh?'English':'中文'}</button>
   </div>
 </div></header>
 <div class="layout wrap"><nav id="contents" aria-label="Contents"><b>Contents</b>${nav}</nav>
@@ -351,13 +397,14 @@ const html=`<!doctype html>
   </div>
   ${article}
   <footer><span>${esc(productName)} · ${version}</span><a href="#top">Top ↑</a></footer>
-</main></div>
+</main></div></div>`;
+  return `<template id="guide-${lang}" data-title="${esc(title)} · ${version}">${zh?labels(html):html}</template>`;
+}
+const page=head+template('en')+template('zh-CN')+`
 <details hidden><summary>ChillRound</summary><pre>${esc(read('assets/type/ChillRound-OFL.txt'))}</pre></details>
 <script>${js}</script></body></html>`;
-const file=path.join(root,'release',`${productName}-${version}-Widgets${chinese?'-zh-CN':''}.html`);
+const file=path.join(root,'release',`${productName}-${version}-Widgets.html`);
 fs.mkdirSync(path.dirname(file),{recursive:true});
-const page=labels(html.slice(0,html.indexOf('<style>')))+html.slice(html.indexOf('<style>'),html.indexOf('<body>'))+
-  labels(html.slice(html.indexOf('<body>'),html.indexOf('<details hidden>')))+html.slice(html.indexOf('<details hidden>'));
 fs.writeFileSync(file,page);
 console.log(file,Buffer.byteLength(page),'bytes');
 })().catch(e=>{console.error(e);process.exitCode=1;});

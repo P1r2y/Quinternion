@@ -104,13 +104,12 @@ final class Updates {
             validate(env);
             JSONObject info=new JSONObject(env.getString("payload"));
             if(!"P1r2y/Quinternion".equals(info.getString("project")))throw new GeneralSecurityException();
-            String lang=asset("language.txt");
-            JSONObject apk=info.getJSONObject("files").optJSONObject("android-"+lang);
+            JSONObject apk=info.getJSONObject("files").optJSONObject("android");
             if(apk==null)return "current";
             tag=apk.getString("version");
             if(version(tag)>version(info.getString("version")))throw new GeneralSecurityException();
             if(version(tag)<=version(installed().versionName))return "current";
-            String expected="Quinternion-"+tag+"-"+lang+".apk";
+            String expected="Quinternion-"+tag+".apk";
             size=apk.getInt("size");hash=apk.getString("sha256");
             if(size<1||size>MAX||!expected.equals(apk.getString("name")))throw new GeneralSecurityException();
             name=expected;

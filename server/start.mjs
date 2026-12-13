@@ -4,9 +4,10 @@ import { existsSync, copyFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { loadBundle, updateDir } from './updates.mjs';
-import { setting } from './runtime.mjs';
+import { setting, language } from './runtime.mjs';
 
 process.chdir(fileURLToPath(new URL('.',import.meta.url)));
+const zh=language()==='zh-CN';
 if(!setting('TOKEN')&&!setting('TOKEN_FILE'))await import('./keygen.mjs');
 const root=updateDir();
 const active=join(root,'active.json'),pending=join(root,'pending.json'),previous=join(root,'previous.json');
@@ -23,7 +24,7 @@ function start(candidate=false){
     if(existsSync(source))target=loadBundle(source)||shipped;
     if(candidate && target===shipped)throw Error('No newer version');
   }catch{
-    if(candidate){console.error('Update rejected. Keeping current version.');return start(false);}
+    if(candidate){console.error(zh?'更新校验失败，保留当前版本。':'Update rejected. Keeping current version.');return start(false);}
     // Do not silently open a newer database with an unverified release.
     throw Error('The installed update could not be verified. Restore its signed backup.');
   }
@@ -42,7 +43,7 @@ function start(candidate=false){
       if(open&&process.platform==='win32'){
         open=false;execFile('explorer.exe',[link],{windowsHide:true},()=>{});
       }
-      if(!setting('CONTAINER'))console.log('Admin: '+link);
+      if(!setting('CONTAINER'))console.log((zh?'管理页 ':'Admin: ')+link);
     }
     if(msg.type==='apply'&&ready&&!stopping&&!update){
       update=true;
@@ -53,7 +54,7 @@ function start(candidate=false){
     clearTimeout(watchdog);
     if(stopping)return;
     if(update)return start(true);
-    if(candidate&&!ready){console.error('New version failed to start. Rolling back.');return start(false);}
+    if(candidate&&!ready){console.error(zh?'新版启动失败，正在回退。':'New version failed to start. Rolling back.');return start(false);}
     process.exitCode=code||1;
   });
 }

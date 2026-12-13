@@ -51,14 +51,11 @@ try {
     $html=$html.Replace('width=device-width,initial-scale=1','width=device-width,initial-scale=1,maximum-scale=1,interactive-widget=resizes-content')
     Set-Content -LiteralPath "$web/index.html" -Value $html -Encoding utf8NoBOM
     $manifest=Get-Content -Raw -LiteralPath android/AndroidManifest.xml -Encoding utf8
-    $language=if($env:QUINTERNION_LANG -eq 'zh-CN'){'zh-CN'}else{'en'}
-    Set-Content -LiteralPath "$work/assets/language.txt" -Value $language -Encoding ascii -NoNewline
     Copy-Item -LiteralPath 'server/update-public.hex' -Destination "$work/assets/update-public.hex"
     if($UiPreview){$manifest=$manifest.Replace('io.github.p1r2y.quinternion.updates','io.github.p1r2y.quinternion.preview.updates')}
     if($UiPreview){
-        $manifest=$manifest.Replace('package="io.github.p1r2y.quinternion"','package="io.github.p1r2y.quinternion.preview"').Replace('android:name=".MainActivity"','android:name="io.github.p1r2y.quinternion.MainActivity"').Replace('android:label="五纸帖"','android:label="五纸帖预览"')
+        $manifest=$manifest.Replace('package="io.github.p1r2y.quinternion"','package="io.github.p1r2y.quinternion.preview"').Replace('android:name=".MainActivity"','android:name="io.github.p1r2y.quinternion.MainActivity"').Replace('@string/app_name','@string/preview_name')
     }
-    if ($language -eq 'en') { $manifest=$manifest.Replace('五纸帖预览','Quinternion Preview').Replace('五纸帖','Quinternion') }
     $version=([xml]$manifest).manifest.versionName
     if($TestBuild){ $manifest=$manifest.Replace('<application android:label','<application android:debuggable="true" android:label') }
     Set-Content -LiteralPath "$work/AndroidManifest.xml" -Value $manifest -Encoding utf8NoBOM
@@ -87,7 +84,7 @@ try {
     Invoke-QuinternionBuildStep java.exe -jar "$tools/lib/apksigner.jar" sign --ks $key --ks-key-alias $keyAlias --ks-pass env:QUINTERNION_APK_PASS --v4-signing-enabled false --out "$work/signed.apk" "$work/aligned.apk"
     Invoke-QuinternionBuildStep java.exe -jar "$tools/lib/apksigner.jar" verify --verbose "$work/signed.apk"
     Invoke-QuinternionBuildStep "$tools/zipalign.exe" -c -p 4 "$work/signed.apk"
-    $out=if ($TestBuild) { Join-Path $root 'Tclear_/qa/r090/phone/debug.apk' } else { Join-Path $root "release/Quinternion-$version-Android.apk" }
+    $out=if ($TestBuild) { Join-Path $root 'Tclear_/qa/phone/debug.apk' } else { Join-Path $root "release/Quinternion-$version.apk" }
     if ($UiPreview -and !$TestBuild) { $out=Join-Path $root "release/Quinternion-$version-Preview.apk" }
     [IO.Directory]::CreateDirectory((Split-Path -Parent $out)) | Out-Null
     Copy-Item -LiteralPath "$work/signed.apk" -Destination $out

@@ -1,5 +1,7 @@
 # 五纸帖 · 自部署
 
+中文部署包首次打开管理页时使用简体中文，可在右上角切换语言。一个服务端即可管理多个团队和多部作品。
+
 ## 自己的电脑
 
 完整解压，在 Windows 里双击 `Start.cmd`，保留启动窗口。首次缺少 Node.js 24 时，可按 Y 下载并校验便携版，无需管理员权限。管理页会自动打开，也可访问 [本机管理页](http://127.0.0.1:8787/admin)。
@@ -29,4 +31,24 @@ sh deploy.sh note.example.com
 
 在管理页选中作品，点「立即备份」。快照保存在服务端，含正文和图床。定期把数据目录、团队目录表和访问码另存到其他设备。
 
-点「检查更新」查看改动。确认后自动备份并重启。更新失败可保留当前版本。迁移与恢复步骤见 [部署指南](README.md)。
+点「检查更新」查看改动。确认后自动备份并重启。更新失败可保留当前版本。
+
+## 迁移与恢复
+
+直接部署在服务端目录运行 `node backup.mjs`，容器部署使用 `docker compose exec -T sync node backup.mjs`。迁移时保留原始密钥、配置文件、`library.json` 和数据库快照。
+
+先停止服务再恢复。直接部署示例中，按实际情况替换团队、作品和快照路径。默认团队与作品的标识分别为 `default` 和 `main`。
+
+```sh
+node restore.mjs river winter /path/to/snapshot.sqlite3
+```
+
+Docker 示例使用数据卷中的快照。
+
+```sh
+docker compose stop sync
+docker compose run --rm --no-deps sync node restore.mjs river winter /var/lib/quinternion/teams/river/winter/backups/SNAPSHOT.sqlite3
+docker compose up -d
+```
+
+恢复后，各设备先导出离线稿，再退出并重新加入作品。

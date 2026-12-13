@@ -3,9 +3,9 @@
 ## Before a release
 
 1. Use a clean checkout and the [build prerequisites](build.md). Run `npm ci`, `npm run check`, and `npm run test:storage`. Test both languages on a small screen.
-2. Add `versions/X.Y.Z/notes.json` with `version`, `date`, `en`, and `zh-CN`. Update the version index and README links. Use short notes about what changed for writers.
-3. Set the release version in `package.json` and the npm lockfile. For desktop changes, update Cargo.toml, the application entry in Cargo.lock, and tauri.conf.json. For Android, update versionName and versionCode. For server changes, update `server/version.json`. Keep each component between 0 and 99. The Android code is `(major * 10000 + minor * 100 + patch) * 100`.
-4. Update both widget guides for client releases. Keep the four interactive examples valid.
+2. Add `versions/X.Y.Z/notes.json` with `version`, `date`, `en`, and `zh-CN`. Update the version index and both README files. Use short notes about what changed for writers.
+3. Set the release version in `package.json` and the npm lockfile. For desktop changes, update Cargo.toml, the application entry in Cargo.lock, and tauri.conf.json. For Android, update versionName and versionCode. For server changes, update `server/version.json`. Keep each version component between 0 and 99. The Android code is `(major * 10000 + minor * 100 + patch) * 100`.
+4. Update the version line of both widget guides. Keep the four interactive examples valid.
 
 ## Build and sign
 
@@ -15,7 +15,7 @@ The release owner keeps two separate identities on a Windows signing machine. Pr
 npm run release
 ```
 
-The script builds both defaults, packages the server, signs the manifest and writes `release/X.Y.Z/`. A fork must establish its own release endpoint and signing identity. The initialization command `pwsh -File scripts/sign-update.ps1 -Initialize` refuses to overwrite an existing identity. Changing a trusted public key requires a transition release.
+The script builds one EXE, one APK, a bilingual handbook, and English and Chinese server ZIPs. It signs the manifest and writes `release/X.Y.Z/`. A fork must establish its own release endpoint and signing identity. The initialization command `pwsh -File scripts/sign-update.ps1 -Initialize` refuses to overwrite an existing identity. Changing a trusted public key requires a transition release.
 
 For a targeted fix, use `npm run release -- -Component windows`, `android` or `server`. Unchanged components keep their previous signed download references. A shared UI change requires both client builds. Use a full release for a refreshed all-in-one ZIP.
 

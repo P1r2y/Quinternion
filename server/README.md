@@ -1,6 +1,6 @@
 # Quinternion server
 
-One server can host several teams and books. Each book has its own address, access code, database, and backups.
+One server can host several teams and books. Each book has its own address, access code, database, and backups. The English package starts the admin page in English. Switch languages in the header.
 
 ## Start
 

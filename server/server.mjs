@@ -1,5 +1,5 @@
 import {createServer} from 'node:http';
-import {connectionCode,container,setting,storage} from './runtime.mjs';
+import {connectionCode,container,setting,storage,language} from './runtime.mjs';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {library} from './library.mjs';
@@ -32,7 +32,7 @@ const server=createServer({requestTimeout:90000,headersTimeout:12000},async(req,
 server.maxConnections=Math.max(128,8*capacity);
 server.listen(port,host,()=>{
   writeFileSync(join(storage().directory,'running.pid'),String(process.pid),{mode:0o600});
-  console.log('Quinternion sync listening on port '+server.address().port);
+  console.log((language()==='zh-CN'?'五纸帖同步服务监听端口 ':'Quinternion sync listening on port ')+server.address().port);
   process.send?.({type:'ready',port:server.address().port});
 });
 let stopping=false;

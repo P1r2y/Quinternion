@@ -3,10 +3,13 @@ set -eu
 cd "$(dirname "$0")"
 umask 077
 domain=${1:-}
+zh=false
+if grep -qx 'zh-CN' language.txt 2>/dev/null; then zh=true; fi
+say() { if "$zh"; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }
 case "$domain" in
-  ""|*[!a-zA-Z0-9.-]*|.*|*..*|*.) echo "Usage: sh deploy.sh sync.example.com" >&2; exit 1 ;;
+  ""|*[!a-zA-Z0-9.-]*|.*|*..*|*.) say "Usage: sh deploy.sh sync.example.com" "用法：sh deploy.sh sync.example.com" >&2; exit 1 ;;
   *.*) ;;
-  *) echo "Enter a domain name pointing to this server." >&2; exit 1 ;;
+  *) say "Enter a domain name pointing to this server." "请输入已解析到此服务器的域名。" >&2; exit 1 ;;
 esac
 docker compose version >/dev/null
 if [ ! -d type ]; then
@@ -21,7 +24,7 @@ else
   # Keep the original project, connection code and volumes on upgrades.
   field=QUINTERNION_DOMAIN
   if ! grep -Fxq "$field=$domain" .env; then
-    echo "Check $field in the existing .env file." >&2
+    say "Check $field in the existing .env file." "请核对现有 .env 文件中的 $field。" >&2
     exit 1
   fi
 fi
@@ -31,6 +34,6 @@ if ! grep -q '^QUINTERNION_ADMIN_TOKEN=.' .env; then
   printf '\nQUINTERNION_ADMIN_TOKEN=%s\n' "$admin" >> .env
 fi
 docker compose up -d --build --wait
-printf 'Quinternion server https://%s\n' "$domain"
-printf "Default connection code: QUINTERNION_TOKEN in .env.\n"
-printf 'Admin: https://%s/admin (use QUINTERNION_ADMIN_TOKEN from .env)\n' "$domain"
+say "Quinternion server https://$domain" "五纸帖服务地址 https://$domain"
+say "Default connection code: QUINTERNION_TOKEN in .env." "默认协作码位于 .env 的 QUINTERNION_TOKEN。"
+say "Admin: https://$domain/admin (use QUINTERNION_ADMIN_TOKEN from .env)" "管理页 https://$domain/admin ，管理码位于 .env 的 QUINTERNION_ADMIN_TOKEN。"
