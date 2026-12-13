@@ -66,7 +66,7 @@ if(selected('server')){
   const code=Object.fromEntries(distribution.map(f=>[f,read(join('server',f)).replaceAll('\r\n','\n')]));
   save(prefix+'-server.json.gz',gzipSync(JSON.stringify(code),{level:9}));
   add('server',prefix+'-server.json.gz');
-  for(const lang of ['en','zh-CN'])outputs.add(prefix+'-Server-'+lang+'.zip');
+  outputs.add(prefix+'-Server.zip');
 }
 for(const key of ['windows','android','server'])
   assert.ok(files[key],'A first release must include all components');

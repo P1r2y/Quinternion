@@ -18,15 +18,6 @@ function Add-ZipEntry {
     param($Zip,[string]$Path,[string]$Name)
     [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Zip,$Path,$Name,[IO.Compression.CompressionLevel]::SmallestSize) | Out-Null
 }
-function Add-Language {
-    param($Zip,[string]$Language)
-    $entry=$Zip.CreateEntry('Quinternion-Server/language.txt')
-    $stream=$entry.Open()
-    try {
-        $bytes=[Text.Encoding]::ASCII.GetBytes($Language+"`n")
-        $stream.Write($bytes,0,$bytes.Length)
-    } finally { $stream.Dispose() }
-}
 function New-Distribution {
     param([string]$ZipPath,[scriptblock]$Write)
     $temp=Join-Path $root ('Tclear_/temp/'+[guid]::NewGuid().ToString('N')+'.zip')
@@ -56,22 +47,17 @@ try {
     }
     if($BuildOnly){return}
     if($Component -in 'all','server'){
-        foreach($lang in 'en','zh-CN'){
-          New-Distribution "$dir/$prefix-Server-$lang.zip" {
+        New-Distribution "$dir/$prefix-Server.zip" {
             param($zip)
             $files=@('server.mjs','book.mjs','library.mjs','admin.mjs','admin.html','admin.css','admin.js',
               'runtime.mjs','start.mjs','Start.cmd','keygen.mjs','presence.mjs','images.mjs','validate.mjs','wire.mjs',
               'backup.mjs','restore.mjs','updates.mjs','update-public.hex','version.json','deploy.sh','Dockerfile',
-              'Caddyfile','compose.yaml','.dockerignore')
+              'Caddyfile','compose.yaml','.dockerignore','language.txt','README.md','QUICKSTART.zh-CN.md')
             foreach($file in $files){Add-ZipEntry $zip "$root/server/$file" "Quinternion-Server/$file"}
-            $guide=if($lang -eq 'zh-CN'){'QUICKSTART.zh-CN.md'}else{'README.md'}
-            Add-ZipEntry $zip "$root/server/$guide" 'Quinternion-Server/README.md'
-            Add-Language $zip $lang
             foreach($file in 'Heading.woff2','Interface.woff2','Xiaolai-OFL.txt','ChillRound-OFL.txt'){
                 Add-ZipEntry $zip "$root/assets/type/$file" "Quinternion-Server/type/$file"
             }
             Add-ZipEntry $zip "$root/LICENSE" 'Quinternion-Server/LICENSE'
-          }
         }
     }
     if($ServerZipOnly){return}
@@ -81,9 +67,7 @@ try {
             foreach($name in "$prefix.exe","$prefix.apk","$prefix-Widgets.html"){
                 Add-ZipEntry $zip "$dir/$name" "$prefix/$name"
             }
-            foreach($lang in 'en','zh-CN'){
-                Add-ZipEntry $zip "$dir/$prefix-Server-$lang.zip" "$prefix/Server/$prefix-Server-$lang.zip"
-            }
+            Add-ZipEntry $zip "$dir/$prefix-Server.zip" "$prefix/$prefix-Server.zip"
             Add-ZipEntry $zip "$root/docs/start.md" "$prefix/README.md"
             Add-ZipEntry $zip "$root/LICENSE" "$prefix/LICENSE"
         }

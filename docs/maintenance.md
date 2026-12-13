@@ -15,7 +15,7 @@ The release owner keeps two separate identities on a Windows signing machine. Pr
 npm run release
 ```
 
-The script builds one EXE, one APK, a bilingual handbook, and English and Chinese server ZIPs. It signs the manifest and writes `release/X.Y.Z/`. A fork must establish its own release endpoint and signing identity. The initialization command `pwsh -File scripts/sign-update.ps1 -Initialize` refuses to overwrite an existing identity. Changing a trusted public key requires a transition release.
+The script builds one EXE, one APK, one bilingual handbook and one server ZIP. The app and admin page default to English and remember explicit language choices. It signs the manifest and writes `release/X.Y.Z/`. A fork must establish its own release endpoint and signing identity. The initialization command `pwsh -File scripts/sign-update.ps1 -Initialize` refuses to overwrite an existing identity. Changing a trusted public key requires a transition release.
 
 For a targeted fix, use `npm run release -- -Component windows`, `android` or `server`. Unchanged components keep their previous signed download references. A shared UI change requires both client builds. Use a full release for a refreshed all-in-one ZIP.
 

@@ -1,7 +1,7 @@
 'use strict';
 window.Locale=(()=>{
   const preferred='quinternion-language';
-  const initial=/^zh(?:-|$)/i.test(navigator.language||'')?'zh-CN':'en';
+  const initial='en';
   const preview=__PREVIEW__;
   const saved=localStorage.getItem(preferred);
   const en=(saved==='zh-CN'||saved==='en'?saved:initial)==='en';

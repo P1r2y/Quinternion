@@ -7,10 +7,10 @@ import locales from '../scripts/localize.cjs';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
-test('one client honors the system language and a saved preference overrides it', () => {
+test('one client defaults to English on every system and honors the saved language', () => {
   const bootstrap=locales.bootstrap();
   for(const [language, preference, expected] of [
-    ['zh-CN',null,'zh-CN'],['zh-Hant',null,'zh-CN'],['en-US',null,'en'],
+    ['zh-CN',null,'en'],['zh-Hant',null,'en'],['en-US',null,'en'],
     ['fr-FR',null,'en'],['zh-CN','en','en'],['en-US','zh-CN','zh-CN']
   ]){
     const scope={
@@ -24,7 +24,7 @@ test('one client honors the system language and a saved preference overrides it'
   }
 });
 
-test('both READMEs link the same clients and the two server packages', () => {
+test('both READMEs link the same clients and one server package', () => {
   const files=['README.md','README.zh-CN.md'];
   const downloads=files.map((name,index)=>{
     const source=read(name);
@@ -32,7 +32,8 @@ test('both READMEs link the same clients and the two server packages', () => {
     return [...source.matchAll(/https:\/\/github\.com\/P1r2y\/Quinternion\/releases\/download\/[^)]+/g)].map(m=>m[0]).sort();
   });
   assert.deepEqual(downloads[0],downloads[1]);
-  for(const ext of ['.exe','.apk','-Server-en.zip','-Server-zh-CN.zip']){
+  assert.equal(downloads[0].length,4);
+  for(const ext of ['.exe','.apk','-Server.zip']){
     const entries=downloads[0].filter(link=>link.endsWith(ext));
     assert.equal(entries.length,1);
     assert.match(entries[0].split('/').pop().slice(0,-ext.length),/^Quinternion-\d+\.\d+\.\d+$/);

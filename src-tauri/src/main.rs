@@ -23,7 +23,7 @@ struct Core {
     dir: PathBuf,
     closing: AtomicBool,
 }
-const TITLE: &str = if cfg!(feature = "ui-preview") { "五纸帖预览" } else { "五纸帖" };
+const TITLE: &str = if cfg!(feature = "ui-preview") { "Quinternion Preview" } else { "Quinternion" };
 
 const PROFILE: &str = if cfg!(feature = "ui-preview") { "Quinternion Preview" } else { "Quinternion" };
 

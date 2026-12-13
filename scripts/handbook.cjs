@@ -89,7 +89,7 @@ function start(widgets,english,chinese){
     document.title=next.title;
     next.activate();
   }
-  show(/^zh(?:-|$)/i.test(navigator.language)?'zh-CN':'en');
+  show('en');
 }
 
 // This function is compiled into the handbook, with no app bridge or storage.
@@ -345,7 +345,7 @@ footer a:hover{text-decoration:underline}
 (async()=>{
 const js=(await build.build({
   plugins:[require('./localize.cjs').plugin],
-  banner:{js:"globalThis.__qiEnglish=!/^zh(?:-|$)/i.test(navigator.language);"},
+  banner:{js:"globalThis.__qiEnglish=true;"},
   stdin:{contents:`import './core.js';import './controls.js';import {widgets} from './widgets.js';(${start})(widgets,${handbook},${labels(handbook.toString())});`,resolveDir:root},
   bundle:true,write:false,format:'iife',minify:true,target:'chrome105',charset:'utf8'
 })).outputFiles[0].text;

@@ -17,11 +17,11 @@ Keep your outline, characters, plot threads, calendar, and maps beside your draf
 
 [Windows x64](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8.exe) · [Android](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8.apk) · [Full ZIP](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8.zip) · [Version history](versions/README.md)
 
-No account is required. The app follows your system language on first launch. Switch between English and Simplified Chinese in **Settings**.
+No account is required. The app opens in English by default. Switch to Simplified Chinese in **Settings**.
 
-**Self-hosting**　[English server](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8-Server-en.zip) · [Chinese server](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8-Server-zh-CN.zip) · [Setup guide](server/README.md)
+**Self-hosting** · [Download the server](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8-Server.zip) · [Setup guide](server/README.md)
 
-One server can host several teams and books. Each book has a separate address, access code, and database.
+Host several teams and books on one server. Each book has its own address, access code, and database. The admin page opens in English and has a language switch in the header.
 
 To build on Windows, install the [prerequisites](docs/build.md) first.
 

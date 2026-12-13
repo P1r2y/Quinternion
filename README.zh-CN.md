@@ -17,11 +17,11 @@
 
 [Windows 客户端](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8.exe) · [安卓客户端](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8.apk) · [完整包](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8.zip) · [版本记录](versions/README.md)
 
-无需注册。首次启动跟随系统语言，之后可在「设置」里切换简体中文和英文。
+无需注册。客户端默认使用英文，打开 **Settings**，在 **Language** 一栏选择「简体中文」即可切换。
 
-**自建服务**　[中文部署包](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8-Server-zh-CN.zip) · [英文部署包](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8-Server-en.zip) · [部署指南](server/QUICKSTART.zh-CN.md)
+**自建服务** · [下载部署包](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8-Server.zip) · [部署指南](server/QUICKSTART.zh-CN.md)
 
-一台服务器支持多个团队和多部作品。每部作品都有独立的地址、协作码和数据库。
+一台服务器支持多个团队和多部作品，每部作品都有独立的地址、协作码和数据库。管理页默认使用英文，点击右上角的「简体中文」即可切换。
 
 如需在 Windows 上从源码构建，请先[配置开发环境](docs/build.md)，再在仓库根目录运行以下命令。
 
