@@ -1,0 +1,6 @@
+{
+  "version": "0.9.7",
+  "date": "2026-12-13",
+  "en": "Switch between English and Simplified Chinese. Return to source without overlapping text. Edited passages stay current in long previews. One server supports multiple teams and books, device controls, backups and optional signed updates.",
+  "zh-CN": "新增中英文切换。修复切回原文时的重叠、长文预览旧段落和跨章节定位问题。一套服务端支持多个团队和作品，提供网页设备管理、备份和可选签名更新。"
+}

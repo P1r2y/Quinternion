@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Quinternion</title>
+  <link rel="stylesheet" href="/admin/app.css">
+  <script defer src="/admin/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap row">
+      <span class="signature">Quinternion</span>
+      <div class="actions">
+        <button id="theme" class="icon-button">
+          <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+          <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5a9 9 0 1 1-11-11 8.6 8.6 0 0 0 11 11Z"/></svg>
+        </button>
+        <button id="lang" lang="zh-CN">简体中文</button>
+        <button id="out" hidden data-t="out">Sign out</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <form id="login">
+      <svg class="book" viewBox="0 0 48 48" aria-hidden="true"><path d="M4 9q11-3 20 3 9-6 20-3v29q-11-3-20 3-9-6-20-3zM24 12v29M11 16q4-.6 8 1m-8 6q4-.6 8 1"/></svg>
+      <h1 data-t="admin">Server admin</h1>
+      <input id="code" type="password" required autocomplete="current-password" maxlength="256" spellcheck="false" placeholder="Admin code" aria-label="Admin code">
+      <button id="enter" class="primary" data-t="enter">Sign in</button>
+      <details><summary data-t="find">Where is my code?</summary><p data-t="hint"></p></details>
+    </form>
+    <div id="dashboard" hidden>
+      <div class="row heading">
+        <div class="actions"><h1 data-t="server">Server</h1><span id="connection" role="status"></span></div>
+        <div class="actions"><span id="version"></span><button id="check" data-t="check">Check for updates</button></div>
+      </div>
+      <section id="offer" hidden>
+        <h2 id="available"></h2>
+        <div id="notes"></div>
+        <div class="row">
+          <p class="muted" id="restart"></p>
+          <div class="actions"><button id="later" data-t="later">Later</button>
+          <button id="install" class="primary" data-t="apply">Update and restart</button></div>
+        </div>
+      </section>
+      <div class="layout">
+        <nav id="groups">
+          <section>
+            <div class="row">
+              <h2><span data-t="teams">Teams</span> <span class="muted" id="teamCount"></span></h2>
+              <button id="add" class="icon-button" data-tip="add">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+              </button>
+            </div>
+            <div class="choices" id="teamlist"></div>
+            <button class="secondary" id="suspend"></button>
+          </section>
+          <section>
+            <div class="row">
+              <h2><span data-t="books">Books</span> <span class="muted" id="bookCount"></span></h2>
+              <button id="add-book" class="icon-button" data-tip="addBook">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+              </button>
+            </div>
+            <div class="choices" id="booklist"></div>
+            <button class="secondary" id="book-suspend"></button>
+          </section>
+        </nav>
+        <div class="content" id="team">
+          <section>
+            <div class="row">
+              <h2 class="path"><span id="team-title"></span><span id="title"></span></h2>
+              <span id="paused" class="badge" hidden></span>
+            </div>
+            <div class="split">
+              <input id="address" readonly aria-label="Server URL">
+              <button id="copy" data-t="copy">Copy address</button>
+              <button id="secret" class="primary" data-t="secret">Copy code</button>
+            </div>
+            <p id="local" class="muted" hidden data-t="local"></p>
+          </section>
+          <section>
+            <div class="row">
+              <h2><span data-t="devices">Online devices</span> <span class="muted" id="count"></span></h2>
+              <button id="refresh" class="icon-button" data-tip="refresh">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 9a8.5 8.5 0 1 0 0 6M20 4v5h-5"/></svg>
+              </button>
+            </div>
+            <div id="devices"></div>
+          </section>
+          <section class="row">
+            <h2><span data-t="backup">Backup</span> <span class="muted" id="revision"></span></h2>
+            <button id="snapshot" data-t="save">Back up now</button>
+          </section>
+        </div>
+      </div>
+      <footer class="row">
+        <a href="https://github.com/P1r2y/Quinternion/releases" rel="noreferrer" data-t="download">Download client</a>
+        <a href="https://github.com/P1r2y/Quinternion/tree/main/server" rel="noreferrer" data-t="guide">Setup guide</a>
+      </footer>
+    </div>
+    <dialog id="prompt" aria-labelledby="question">
+      <form id="form">
+        <h2 id="question"></h2>
+        <p id="explain"></p>
+        <input id="entry" type="text" maxlength="31" spellcheck="false" autocomplete="off" autocapitalize="none">
+        <div id="error" role="alert"></div>
+        <div class="actions"><button id="cancel" type="button" data-t="cancel">Cancel</button><button class="primary" id="confirm"></button></div>
+      </form>
+    </dialog>
+    <dialog id="manual" aria-labelledby="manual-label">
+      <h2 id="manual-label" data-t="manual"></h2>
+      <input id="clip" readonly aria-labelledby="manual-label">
+      <div class="actions"><button id="done" class="primary" data-t="done">Done</button></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </main>
+</body>
+</html>

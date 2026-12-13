@@ -1,0 +1,12 @@
+793ab28ed3845ce8f2afa2bf01d1445cb654f6503aac73d788346b7dae88004a  Quinternion-0.9.7-Server.zip
+3450f2d03428dfb756d1ce5345dd58edac43e62c2a17c9ec58dded2a471aefc2  Quinternion-0.9.7-Widgets-en.html
+681f6c923bfa59dd26825d83fe7f55fe33714615188610c74d4354ebba572812  Quinternion-0.9.7-Widgets-zh-CN.html
+512e25e4b731dcfd849913ee2ff5058e046256719c17b91a6cdd97dd413a96da  Quinternion-0.9.7-en.apk
+aa0b0945820207ab3963a253a9961fe430a233fdc76c435315c029c5666e43a7  Quinternion-0.9.7-en.exe
+9a124512608995c5e576f6632909ad35f794a8557e5adfddd55b38fc169069ea  Quinternion-0.9.7-en.exe.gz
+40c6adc063177932b3d0b45d6931fb0f1bea30f9646941bd2a46b094f47d1bc7  Quinternion-0.9.7-server.json.gz
+28c6873f50abc8eede3fd00e7783e8d64e3220db3aed796da238c2857a7fc792  Quinternion-0.9.7-zh-CN.apk
+21768016c1edaaff4884b011584f3a0f51bbde21027ad4bb61b07d6d250ecf4c  Quinternion-0.9.7-zh-CN.exe
+ac0343b84fabc74edc8a12b0676aefd5cb71806a3c8ea90c53ed0ad9d7881ac9  Quinternion-0.9.7-zh-CN.exe.gz
+ba612d7fb96e3d323aa3b61253e7d52d85e514abeb8e7d21ed6469e895254e46  Quinternion-0.9.7.zip
+afd39177b32c9e28176d1bd65f2fc9fd7861f99b14f69b2ebfa6d4b9b99226b7  Quinternion-update.json

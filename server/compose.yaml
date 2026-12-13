@@ -1,0 +1,40 @@
+name: quinternion
+services:
+  sync:
+    build: .
+    restart: unless-stopped
+    environment:
+      QUINTERNION_ACTIVE_BOOKS: "${QUINTERNION_ACTIVE_BOOKS:-24}"
+      QUINTERNION_MAX_MEMBERS: "${QUINTERNION_MAX_MEMBERS:-64}"
+      QUINTERNION_TOKEN: "${QUINTERNION_TOKEN:?missing QUINTERNION_TOKEN}"
+      QUINTERNION_ADMIN_TOKEN: "${QUINTERNION_ADMIN_TOKEN:?missing QUINTERNION_ADMIN_TOKEN}"
+    volumes:
+      - library:/var/lib/quinternion
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      QUINTERNION_DOMAIN: "${QUINTERNION_DOMAIN:?missing QUINTERNION_DOMAIN}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+      - caddy_config:/config
+    depends_on:
+      sync:
+        condition: service_healthy
+volumes:
+  library:
+  tls:
+  caddy_config:

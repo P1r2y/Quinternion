@@ -1,0 +1,12 @@
+<resources>
+    <style name="ReaderTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FEFDFB</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:colorAccent">#484844</item>
+        <item name="android:statusBarColor">#FEFDFB</item>
+        <item name="android:navigationBarColor">#FEFDFB</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

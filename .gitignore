@@ -1,0 +1,42 @@
+# Dependencies and generated builds
+node_modules/
+Tclear_/
+clear_/
+release/
+src-tauri/gen/
+src-tauri/target/
+target/
+*.log
+*.lnk
+*.apk
+*.exe
+*.zip
+*.mp4
+
+# Local data and signing credentials
+.local/
+.env
+.env.*
+access.key
+server/data/
+server/private-backup/
+server/type/
+.runtime/
+data/
+*.sqlite*
+*.db
+*.dpapi
+*.p12
+*.key
+*.pem
+*.keystore
+*.jks
+*.pfx
+
+# Editor and machine state
+.codex/
+.qa/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

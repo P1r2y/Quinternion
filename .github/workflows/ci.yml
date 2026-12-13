@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Editor and sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: Smoke-test the isolated sync container
+        working-directory: server
+        run: |
+          set -eu
+          cp -R ../assets/type ./type
+          export QUINTERNION_DOMAIN=localhost
+          export QUINTERNION_TOKEN=$(openssl rand -hex 32)
+          export QUINTERNION_ADMIN_TOKEN=$(openssl rand -hex 32)
+          docker compose config --quiet
+          trap 'docker compose down' EXIT
+          docker compose up --build --wait sync
+          docker compose exec -T sync node -e "fetch('http://127.0.0.1:8787/admin').then(r => process.exit(r.ok ? 0 : 1))"
+
+  storage:
+    name: Windows storage
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:ui
+      - run: npm run test:storage

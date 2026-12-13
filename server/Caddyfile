@@ -1,0 +1,3 @@
+{$QUINTERNION_DOMAIN} {
+    reverse_proxy sync:8787
+}
