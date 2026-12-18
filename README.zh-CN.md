@@ -3,23 +3,28 @@
 [English](README.md) · **简体中文**
 
 [![CI](https://github.com/P1r2y/Quinternion/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/P1r2y/Quinternion/actions/workflows/ci.yml)
-[![版本 0.9.8](https://img.shields.io/badge/version-0.9.8-2463a6?style=flat-square)](package.json)
-[![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](src-tauri/Cargo.toml)
-[![CodeMirror 6](https://img.shields.io/badge/CodeMirror-6-D33B33?style=flat-square&logo=codemirror&logoColor=white)](editor.js)
+[![Windows 0.9.9](https://img.shields.io/badge/Windows-0.9.9-2463a6?style=flat-square)](Windows/)
+[![Android 0.9.9](https://img.shields.io/badge/Android-0.9.9-2463a6?style=flat-square)](Android/)
+[![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](Windows/Cargo.toml)
+[![CodeMirror 6](https://img.shields.io/badge/CodeMirror-6-D33B33?style=flat-square&logo=codemirror&logoColor=white)](Shared/editor.js)
 [![Node.js 24](https://img.shields.io/badge/Node.js-24-417E38?style=flat-square&logo=nodedotjs&logoColor=white)](server/README.md)
 [![MIT 许可证](https://img.shields.io/badge/license-MIT-67A119?style=flat-square)](LICENSE)
 
-五纸帖是一款支持 **Windows 和 Android** 的小说写作软件。作品保存在本机，无需注册即可离线写作。也可以自建服务器，和伙伴实时合写同一章节。
+五纸帖是一款支持 **Windows 和 Android** 的小说写作软件。作品保存在本机，无需注册即可离线写作。也可以在局域网内直接开房，或自建服务器，和伙伴实时合写同一章节。
 
 写作时，可以在正文旁查看大纲、人物、伏笔、日历和地图，也能就地预览 Markdown、LaTeX 公式和交互式组件。
 
 ## 快速开始
 
-[Windows 客户端](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8.exe) · [安卓客户端](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8.apk) · [完整包](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8.zip) · [版本记录](versions/README.md)
+[Windows 客户端](https://github.com/P1r2y/Quinternion/releases/download/windows-v0.9.9/Quinternion-0.9.9.exe) · [安卓客户端](https://github.com/P1r2y/Quinternion/releases/download/android-v0.9.9/Quinternion-0.9.9.apk) · [版本记录](versions/README.md)
 
 无需注册。客户端默认使用英文，打开 **Settings**，在 **Language** 一栏选择「简体中文」即可切换。
 
-**自建服务** · [下载部署包](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8-Server.zip) · [部署指南](server/QUICKSTART.zh-CN.md)
+**局域网协作** · 电脑和手机都能开房。打开「协作 → 局域网」，点击「创建房间」，将邀请私下发给同伴。同伴粘贴邀请，点击「连接」，核对作品名后加入。房主请保持应用在前台。[使用说明](docs/lan.md)
+
+**独立更新** · 打开「设置 → 检查更新」，只查看本机平台的新版、累计变更与下载大小，自行决定是否安装。
+
+**自建服务** · [下载部署包](https://github.com/P1r2y/Quinternion/releases/download/server-v0.9.9/Quinternion-0.9.9-Server.zip) · [部署指南](server/QUICKSTART.zh-CN.md)
 
 一台服务器支持多个团队和多部作品，每部作品都有独立的地址、协作码和数据库。管理页默认使用英文，点击右上角的「简体中文」即可切换。
 
@@ -36,6 +41,7 @@ npm start
 | 读者 | 指南 |
 | --- | --- |
 | 作者 | [写作与备份](docs/writing.md) · [内联组件手册](docs/widgets.zh-CN.md) |
+| 源码 | [Windows](Windows/) · [Android](Android/) · [共享编辑器](Shared/) · [服务端](server/) |
 | 开发者 | [构建与测试](docs/build.md) · [地图接入](docs/maps.md) · [服务端部署](server/QUICKSTART.zh-CN.md) |
 | 维护者 | [发布与恢复](docs/maintenance.md) · [贡献指南](CONTRIBUTING.md) · [行为准则](CODE_OF_CONDUCT.md) |
 

@@ -58,22 +58,24 @@ function css(source){
   return source.replace(/\[data-state="([\u3400-\u9fff]+)"\]/g,(s,key)=>':is('+s+',[data-state="'+english(key)+'"])')
     .replace("content:'图片'","content:var(--photo-caption,'图片')");
 }
-function bootstrap(){
+function bootstrap(platform='Windows'){
+  const version=require('./platform.cjs').version(platform);
   const native={};
-  for(const dir of ['src-tauri/src','android/src']){
+  for(const dir of [platform+'/src']){
     for(const file of fs.readdirSync(path.join(root,dir)).filter(s=>/\.(rs|java)$/.test(s))){
       for(const [,s] of fs.readFileSync(path.join(root,dir,file),'utf8').matchAll(/"([^"\n]*[\u3400-\u9fff][^"\n]*)"/g)){
         if(!s.includes('{'))native[s]=english(s,false);
       }
     }
   }
-  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  const html=fs.readFileSync(path.join(root,'Shared','index.html'),'utf8');
   const labels={};
   for(const [key] of html.matchAll(/[\u3400-\u9fff]+/g))labels[key]=english(key);
-  return fs.readFileSync(path.join(root,'locale.js'),'utf8')
+  return fs.readFileSync(path.join(root,'Shared','locale.js'),'utf8')
     .replace('__NATIVE_LABELS__',()=>JSON.stringify(native))
     .replace('__SHELL_LABELS__',()=>JSON.stringify(labels))
-    .replace('__VERSION__',require('../package.json').version)
+    .replace('__VERSION__',version)
+    .replace('__PLATFORM__',platform)
     .replace('__PREVIEW__',String(process.argv.includes('--ui-preview')));
 }
 module.exports={plugin,js,css,bootstrap,english};

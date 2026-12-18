@@ -1,5 +1,5 @@
-// Build signed, cumulative release metadata without checking binaries into Git.
-import {readFileSync,writeFileSync,readdirSync,copyFileSync,mkdirSync} from 'node:fs';
+// A release advances one signed channel. No other component's assets or history are required.
+import {readFileSync,writeFileSync,readdirSync,copyFileSync,mkdirSync,existsSync,renameSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
@@ -7,83 +7,76 @@ import {createHash} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
 import {distribution,verifyRelease} from '../server/updates.mjs';
+import platforms from './platform.cjs';
 
-const root=fileURLToPath(new URL('../',import.meta.url));
-process.chdir(root);
-const component=process.argv[2]||'all';
-assert.ok(['all','windows','android','server'].includes(component));
-const read=f=>readFileSync(f,'utf8');
-const json=f=>JSON.parse(read(f));
-const version=json('package.json').version;
-const rank=s=>s.split('.').reduce((n,x)=>n*100+Number(x),0);
+process.chdir(fileURLToPath(new URL('../',import.meta.url)));
+const platform=process.argv[2];
+assert.ok(['Windows','Android','server'].includes(platform));
+const channel=platform.toLowerCase();
+const version=platforms.version(platform);
 const fmt=/^(0|[1-9]\d?)\.(0|[1-9]\d?)\.(0|[1-9]\d?)$/;
+const rank=s=>s.split('.').reduce((n,x)=>n*100+Number(x),0);
 const digest=b=>createHash('sha256').update(b).digest('hex');
+const read=f=>readFileSync(f,'utf8');
 assert.match(version,fmt);
-const selected=c=>component==='all'||component===c;
-const release=resolve('release',version);
+const release=resolve('release',platform,version);
+const history=resolve(platform,'versions');
 const prefix='Quinternion-'+version;
-const history=resolve('versions',version);
-const scratch=resolve('Tclear_','temp');
-mkdirSync(scratch,{recursive:true});
-const versions=readdirSync('versions').filter(f=>fmt.test(f)).sort((a,b)=>rank(b)-rank(a));
-assert.equal(versions[0],version,'Only build the newest release');
-const notes=versions.map(v=>{
-  const note=json(join('versions',v,'notes.json'));
-  assert.ok(note.en?.trim() && note['zh-CN']?.trim() && note.version===v);
+const versions=readdirSync(history).filter(f=>fmt.test(f)).sort((a,b)=>rank(b)-rank(a));
+assert.equal(versions[0],version,'Build the newest version on this channel');
+assert.ok(!existsSync(join(history,version,'update.json')),'Version already signed');
+const releases=versions.map(v=>{
+  const note=JSON.parse(read(join(history,v,'notes.json')));
+  assert.ok(note.version===v && note.en?.trim() && note['zh-CN']?.trim());
   return note;
 }).filter(note=>!note.withdrawn);
-const previous=notes[1]?.version;
-const prior=previous && verifyRelease(json(join('versions',previous,'Quinternion-update.json')));
-const files={...(prior?.files||{})};
-const outputs=new Set();
-function add(key,name){
-  const bytes=readFileSync(join(release,name));
-  assert.ok(bytes.length>0);
-  files[key]={version,name,size:bytes.length,sha256:digest(bytes)};
-  outputs.add(name);
+assert.equal(releases[0].version,version);
+const current=join(platform,'update.json');
+if(existsSync(current)){
+  const prior=verifyRelease(JSON.parse(read(current)));
+  assert.ok(prior.channel===channel && rank(version)>rank(prior.version));
 }
-function save(name,bytes){
-  writeFileSync(join(release,name),bytes);
-}
-if(selected('windows')){
-  assert.equal(json('src-tauri/tauri.conf.json').version,version);
-  assert.ok(read('src-tauri/Cargo.toml').includes('version = "'+version+'"'));
+
+const assets=new Set();
+let name,limit;
+if(platform==='Windows'){
+  assert.ok(read('Windows/Cargo.toml').includes('version = "'+version+'"'));
   const exe=readFileSync(join(release,prefix+'.exe'));
   assert.equal(exe.toString('ascii',0,2),'MZ');
-  save(prefix+'.exe.gz',gzipSync(exe,{level:9}));
-  add('windows',prefix+'.exe.gz');
-  outputs.add(prefix+'.exe');
-}
-if(selected('android')){
-  const manifest=read('android/AndroidManifest.xml');
-  assert.ok(manifest.includes('android:versionName="'+version+'"'));
-  assert.ok(manifest.includes('android:versionCode="'+rank(version)*100+'"'));
-  add('android',prefix+'.apk');
-}
-if(component!=='server')outputs.add(prefix+'-Widgets.html');
-if(selected('server')){
-  assert.equal(json('server/version.json').version,version);
+  assets.add(prefix+'.exe');
+  name=prefix+'.exe.gz';
+  limit=48*1024*1024;
+  assert.ok(exe.length<=limit);
+  writeFileSync(join(release,name),gzipSync(exe,{level:9}));
+}else if(platform==='Android'){
+  assert.ok(read('Android/AndroidManifest.xml').includes('android:versionCode="'+rank(version)*100+'"'));
+  name=prefix+'.apk';
+  limit=32*1024*1024;
+  assert.equal(readFileSync(join(release,name)).toString('ascii',0,2),'PK');
+}else{
   const code=Object.fromEntries(distribution.map(f=>[f,read(join('server',f)).replaceAll('\r\n','\n')]));
-  save(prefix+'-server.json.gz',gzipSync(JSON.stringify(code),{level:9}));
-  add('server',prefix+'-server.json.gz');
-  outputs.add(prefix+'-Server.zip');
+  assets.add(prefix+'-Server.zip');
+  name=prefix+'-server.json.gz';
+  limit=2*1024*1024;
+  writeFileSync(join(release,name),gzipSync(JSON.stringify(code),{level:9}));
 }
-for(const key of ['windows','android','server'])
-  assert.ok(files[key],'A first release must include all components');
-if(component==='all')outputs.add(prefix+'.zip');
-const payload=JSON.stringify({project:'P1r2y/Quinternion',version,files,releases:notes});
-const name='Quinternion-update.json';
-const target=join(release,name);
-const input=join(scratch,'update-'+version+'.json');
+assets.add(name);
+for(const file of readdirSync(release))assert.ok(assets.has(file)||file==='SHA256SUMS.txt','Unexpected asset: '+file);
+const bytes=readFileSync(join(release,name));
+assert.ok(bytes.length>0 && bytes.length<=limit);
+const files={[channel]:{name,version,size:bytes.length,sha256:digest(bytes)}};
+const payload=JSON.stringify({project:'P1r2y/Quinternion',channel,version,files,releases});
+const scratch=resolve('Tclear_','temp');
+mkdirSync(scratch,{recursive:true});
+const input=join(scratch,channel+'-update-'+version+'.json');
+const signed=input+'.signed';
 writeFileSync(input,payload);
-execFileSync('pwsh',['-NoProfile','-File','scripts/sign-update.ps1','-Payload',input,'-OutputFile',target],{windowsHide:true,stdio:'inherit'});
-assert.equal(verifyRelease(json(target)).version,version);
-assert.ok(readFileSync(target).length<=65536,'Condense historical notes before publishing');
-outputs.add(name);
-const hashes=[...outputs].sort().map(file=>digest(readFileSync(join(release,file)))+'  '+file).join('\n')+'\n';
-save('SHA256SUMS.txt',hashes);
-for(const f of [name,'SHA256SUMS.txt'])copyFileSync(join(release,f),join(history,f));
-for(const f of readdirSync(release)){
-  if(f!=='SHA256SUMS.txt'&&!outputs.has(f))throw Error('Remove unrelated artifact from publish directory: '+f);
-}
-console.log('Verified '+files.server.version+' server. Release assets: '+release);
+execFileSync('pwsh',['-NoProfile','-File','scripts/sign-update.ps1','-Payload',input,'-OutputFile',signed],{windowsHide:true,stdio:'inherit'});
+assert.deepEqual(verifyRelease(JSON.parse(read(signed))),JSON.parse(payload));
+assert.ok(readFileSync(signed).length<=65536,'Condense historical notes before signing');
+const hashes=[...assets].sort().map(file=>digest(readFileSync(join(release,file)))+'  '+file).join('\n')+'\n';
+writeFileSync(join(release,'SHA256SUMS.txt'),hashes);
+writeFileSync(join(history,version,'SHA256SUMS.txt'),hashes,{flag:'wx'});
+copyFileSync(signed,join(history,version,'update.json'));
+renameSync(signed,current);
+console.log('Signed '+channel+'-v'+version+' · '+release);

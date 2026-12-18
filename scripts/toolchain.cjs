@@ -16,7 +16,7 @@ function environment(){
   env.CARGO_TARGET_DIR=path.join(root,'Tclear_/cargo-target');
   env.TEMP=env.TMP=path.join(root,'Tclear_/temp');
   fs.mkdirSync(env.TEMP,{recursive:true});env.CARGO_BUILD_JOBS||='6';
-  const generated=path.join(root,'Tclear_/tauri-gen'),link=path.join(root,'src-tauri/gen');
+  const generated=path.join(root,'Tclear_/tauri-gen'),link=path.join(root,'Windows/gen');
   fs.mkdirSync(generated,{recursive:true});if(!fs.existsSync(link))fs.symlinkSync(generated,link,'junction');
   if(!fs.existsSync(msvcBase)||!fs.existsSync(path.join(sdk,'Include')))return env;
   const msvc=path.join(msvcBase,fs.readdirSync(msvcBase).sort().at(-1)),sdkVersion=fs.readdirSync(path.join(sdk,'Include')).sort().at(-1);

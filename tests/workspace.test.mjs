@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { capture, pinsFor, apply } from '../team-model.js';
-import { textEdit } from '../client-changes.js';
+import { capture, pinsFor, apply } from '../Shared/team-model.js';
+import { textEdit } from '../Shared/client-changes.js';
 import { validate } from '../server/validate.mjs';
 import { checkBook } from '../server/wire.mjs';
-import { expression } from '../widgets.js';
+import { expression } from '../Shared/widgets.js';
 
 function fresh() {
   const window = { validateWork: validate };
-  const source = readFileSync(new URL('../store.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../Shared/store.js', import.meta.url), 'utf8');
   runInNewContext(source, { window, N: { uid: randomUUID } });
   return structuredClone(window.Store.fresh());
 }

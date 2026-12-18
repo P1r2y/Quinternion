@@ -46,11 +46,8 @@ try {
     foreach ($name in @('phone.css','phone.js','phone-bridge.js','phone-backup.js')) {
         Copy-Item -LiteralPath (Join-Path $source $name) -Destination $web
     }
-    $html=Get-Content -Raw -LiteralPath "$source/index.html" -Encoding utf8
-    $html=$html.Replace('desktop-bridge.js','phone-bridge.js').Replace('</head>','<link rel="stylesheet" href="phone.css"><script defer src="phone.js"></script></head>')
-    $html=$html.Replace('width=device-width,initial-scale=1','width=device-width,initial-scale=1,maximum-scale=1,interactive-widget=resizes-content')
-    Set-Content -LiteralPath "$web/index.html" -Value $html -Encoding utf8NoBOM
-    $manifest=Get-Content -Raw -LiteralPath android/AndroidManifest.xml -Encoding utf8
+    Copy-Item -LiteralPath "$source/index.html" -Destination $web
+    $manifest=Get-Content -Raw -LiteralPath Android/AndroidManifest.xml -Encoding utf8
     Copy-Item -LiteralPath 'server/update-public.hex' -Destination "$work/assets/update-public.hex"
     if($UiPreview){$manifest=$manifest.Replace('io.github.p1r2y.quinternion.updates','io.github.p1r2y.quinternion.preview.updates')}
     if($UiPreview){
@@ -59,9 +56,9 @@ try {
     $version=([xml]$manifest).manifest.versionName
     if($TestBuild){ $manifest=$manifest.Replace('<application android:label','<application android:debuggable="true" android:label') }
     Set-Content -LiteralPath "$work/AndroidManifest.xml" -Value $manifest -Encoding utf8NoBOM
-    Invoke-QuinternionBuildStep "$tools/aapt2.exe" compile --dir android/res -o "$work/res.zip"
+    Invoke-QuinternionBuildStep "$tools/aapt2.exe" compile --dir Android/res -o "$work/res.zip"
     Invoke-QuinternionBuildStep "$tools/aapt2.exe" link -I $platform --manifest "$work/AndroidManifest.xml" -o "$work/raw.apk" "$work/res.zip"
-    $sources=Get-ChildItem 'android/src' -Filter '*.java' | Select-Object -ExpandProperty FullName
+    $sources=Get-ChildItem 'Android/src' -Filter '*.java' | Select-Object -ExpandProperty FullName
     Invoke-QuinternionBuildStep javac.exe -encoding UTF-8 --release 8 -classpath $platform -d "$work/classes" @sources
     Invoke-QuinternionBuildStep jar.exe --create --file "$work/mobile.jar" -C "$work/classes" .
     Invoke-QuinternionBuildStep java.exe -cp "$tools/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 26 --lib $platform --output "$work/dex" "$work/mobile.jar"

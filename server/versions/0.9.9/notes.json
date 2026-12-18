@@ -1,0 +1,6 @@
+{
+  "version": "0.9.9",
+  "date": "2026-12-18",
+  "en": "The server now checks its own signed update channel independently of both clients.",
+  "zh-CN": "服务端独立检查签名更新，不受 Windows 和 Android 发版顺序影响。"
+}

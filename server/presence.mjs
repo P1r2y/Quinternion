@@ -1,13 +1,8 @@
-import { randomUUID } from 'node:crypto';
-import { setting } from './runtime.mjs';
-
-// Per book. Expired device sessions free their slots.
-export const capacity = Number(setting('MAX_MEMBERS') || 64);
-if (!Number.isInteger(capacity) || capacity < 4 || capacity > 128)
-  throw Error('QUINTERNION_MAX_MEMBERS 需为 4 到 128 之间的整数');
+// Used by the Node service and by the in-app LAN host.
+const randomUUID=()=>globalThis.crypto.randomUUID();
 const maxAge = 40_000;
 const editAge = 6_000;
-export function createPresence(){
+export function createPresence(capacity){
   const peers = new Map();
   const paused = new Map();
   function blocked(device) {

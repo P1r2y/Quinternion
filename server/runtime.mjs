@@ -2,6 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 export const setting = name => process.env['QUINTERNION_' + name];
+export const capacity = Number(setting('MAX_MEMBERS') || 64);
+if (!Number.isInteger(capacity) || capacity < 4 || capacity > 128)
+  throw Error('QUINTERNION_MAX_MEMBERS must be between 4 and 128');
 export const container = setting('CONTAINER') === '1';
 
 // Code updates run in a versioned folder. Site preferences stay with the launcher.

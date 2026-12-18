@@ -4,10 +4,22 @@ param(
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
-$metadata=Get-Content -LiteralPath (Join-Path $root 'package.json') -Encoding utf8 -Raw | ConvertFrom-Json
-$version=$metadata.version
+if($PackOnly -and $BuildOnly){throw 'Choose only one build phase'}
+if($ServerZipOnly){$Component='server';$PackOnly=$true}
+if($Component -eq 'all'){
+    foreach($name in 'windows','android','server'){
+        & $PSCommandPath -Component $name -BuildOnly:$BuildOnly -PackOnly:$PackOnly
+    }
+    return
+}
+$platform=@{windows='Windows';android='Android';server='server'}[$Component]
+$version=& node -p "require(process.argv[1]).version(process.argv[2])" "$root/scripts/platform.cjs" $platform
+if($LASTEXITCODE -or $version -notmatch '^(0|[1-9]\d?)\.(0|[1-9]\d?)\.(0|[1-9]\d?)$'){throw 'Invalid component version'}
 $prefix="Quinternion-$version"
-$dir=Join-Path $root "release/$version"
+$dir=Join-Path $root "release/$platform/$version"
+if(Test-Path -LiteralPath "$root/$platform/versions/$version/update.json"){
+    throw "$platform $version is already signed. Choose a new version."
+}
 function Invoke-ReleaseStep {
     $cmd=$args[0]
     $rest=$args[1..($args.Length-1)]
@@ -25,28 +37,22 @@ function New-Distribution {
     try { & $Write $zip } finally { $zip.Dispose() }
     [IO.File]::Move($temp,$ZipPath,$true)
 }
-if($PackOnly -and $BuildOnly){throw 'Choose only one build phase'}
-if($ServerZipOnly){$Component='server';$PackOnly=$true}
 Push-Location -LiteralPath $root
 try {
     [void][IO.Directory]::CreateDirectory($dir)
     [void][IO.Directory]::CreateDirectory((Join-Path $root 'Tclear_/temp'))
     if(!$PackOnly){
-        if ($Component -in 'all','windows'){
+        if ($Component -eq 'windows'){
             Invoke-ReleaseStep node scripts/package.cjs
             Copy-Item -LiteralPath "release/$prefix.exe" -Destination "$dir/$prefix.exe"
         }
-        if ($Component -in 'all','android'){
+        if ($Component -eq 'android'){
             Invoke-ReleaseStep pwsh -NoProfile -File scripts/android.ps1
             Copy-Item -LiteralPath "release/$prefix.apk" -Destination "$dir/$prefix.apk"
         }
-        if ($Component -ne 'server'){
-            Invoke-ReleaseStep node scripts/handbook.cjs
-            Copy-Item -LiteralPath "release/$prefix-Widgets.html" -Destination "$dir/$prefix-Widgets.html"
-        }
     }
     if($BuildOnly){return}
-    if($Component -in 'all','server'){
+    if($Component -eq 'server'){
         New-Distribution "$dir/$prefix-Server.zip" {
             param($zip)
             $files=@('server.mjs','book.mjs','library.mjs','admin.mjs','admin.html','admin.css','admin.js',
@@ -61,18 +67,7 @@ try {
         }
     }
     if($ServerZipOnly){return}
-    if($Component -eq 'all'){
-        New-Distribution "$dir/$prefix.zip" {
-            param($zip)
-            foreach($name in "$prefix.exe","$prefix.apk","$prefix-Widgets.html"){
-                Add-ZipEntry $zip "$dir/$name" "$prefix/$name"
-            }
-            Add-ZipEntry $zip "$dir/$prefix-Server.zip" "$prefix/$prefix-Server.zip"
-            Add-ZipEntry $zip "$root/docs/start.md" "$prefix/README.md"
-            Add-ZipEntry $zip "$root/LICENSE" "$prefix/LICENSE"
-        }
-    }
-    Invoke-ReleaseStep node scripts/release.mjs $Component
+    Invoke-ReleaseStep node scripts/release.mjs $platform
 } finally {
     Pop-Location
 }

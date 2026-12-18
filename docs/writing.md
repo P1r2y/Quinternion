@@ -14,6 +14,8 @@ Switch between **Source** and **Preview** for Markdown, LaTeX, and [widgets](wid
 
 Switch languages on the welcome page or in **Settings**. For an optional update, open **Settings → Check for updates**. Read the changes, then choose **Later** or install. Android requires system confirmation.
 
+For a [LAN room](lan.md), both Windows and Android can host or join. To work through a dedicated server, open **Collaborate → Cloud**.
+
 ## Backups
 
 Windows stores work in `%APPDATA%\Quinternion\work`. Android uses private app storage.

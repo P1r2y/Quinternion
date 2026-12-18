@@ -3,8 +3,7 @@ import {mkdirSync,existsSync,readFileSync,writeFileSync,renameSync} from 'node:f
 import {join} from 'node:path';
 import {backup,DatabaseSync} from 'node:sqlite';
 import {openBook} from './book.mjs';
-import {capacity} from './presence.mjs';
-import {setting,storage} from './runtime.mjs';
+import {capacity,setting,storage} from './runtime.mjs';
 
 const digest=s=>createHash('sha256').update(s).digest();
 const makeCode=()=>randomBytes(32).toString('hex');

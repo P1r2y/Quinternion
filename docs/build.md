@@ -7,7 +7,9 @@ npm ci
 npm run check
 ```
 
-This builds the shared interface and the offline widget handbook, then runs the Node tests. Output goes to `Tclear_/webdist/` and `release/`.
+This builds the shared interface and the offline widget handbook, then runs the Node tests. Output goes to `Tclear_/webdist/`, `Tclear_/phone-dist/` and `release/`.
+
+The [Windows](../Windows/) and [Android](../Android/) clients use [shared editor sources](../Shared/). Their build commands select the native bridge and version for the requested platform. The offline handbook has its own version in the npm package.
 
 ## Windows x64
 

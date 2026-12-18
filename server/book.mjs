@@ -7,7 +7,8 @@ const decompress = promisify(gunzip);
 import { DatabaseSync } from 'node:sqlite';
 import { checkBook, patch, expandText, sparsePatch } from './wire.mjs';
 
-import { capacity, createPresence } from './presence.mjs';
+import { capacity } from './runtime.mjs';
+import { createPresence } from './presence.mjs';
 const limit = 150 * 1024 * 1024;
 const logLimit = 12 * 1024 * 1024;
 const maxRevisions = 4096;
@@ -16,7 +17,7 @@ let reading=0,buffered=0,encodingBytes=0;
 const receiveBudget=limit+24*1024*1024;
 
 export function openBook(directory,database){
-  const {announce,roster,displayName,blocked,deviceList,pauseDevice,reset}=createPresence();
+  const {announce,roster,displayName,blocked,deviceList,pauseDevice,reset}=createPresence(capacity);
   const pulls = new Map();
   let pullBytes = 0;
   // Across commits, pending compression jobs can outlive their cache entries.

@@ -21,4 +21,4 @@ Pin coordinates use stored image pixels from the top left. Zoom and pan affect o
 
 The image stays local. Pins sync when collaborators have matching stored image data. Renaming a map preserves the match. If pins are missing, import the same source file on both devices.
 
-See [image handling](../core.js), [the map view](../maps.js), and [pin matching](../team-model.js).
+See [image handling](../Shared/core.js), [the map view](../Shared/maps.js), and [pin matching](../Shared/team-model.js).

@@ -1,0 +1,2 @@
+8bc8f40d985bdf4262275c99d6af08a866314f5cc172b54b46fcbf6cb6c13d14  Quinternion-0.9.9.exe
+9fd5897cddb2dd7df1bc814d8cd2eaa6d0188e2a4620bedec19a625da0e331c9  Quinternion-0.9.9.exe.gz

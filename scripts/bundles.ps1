@@ -2,7 +2,7 @@ param([switch]$IncludeServer)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $product = Get-Content -Raw -Encoding utf8 -LiteralPath (Join-Path $root 'package.json') | ConvertFrom-Json
-$version = $product.version
+$version = (Get-Content -Raw -LiteralPath (Join-Path $root 'Windows/tauri.conf.json') | ConvertFrom-Json).version
 $productName = $product.productName
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
@@ -27,7 +27,8 @@ function Write-QuinternionArchive {
 
 if ($IncludeServer) {
     & (Join-Path $PSScriptRoot 'release.ps1') -ServerZipOnly
-    Write-Output (Join-Path $root "release/$version/Quinternion-$version-Server.zip")
+    $service = (Get-Content -Raw -LiteralPath (Join-Path $root 'server/version.json') | ConvertFrom-Json).version
+    Write-Output (Join-Path $root "release/server/$service/Quinternion-$service-Server.zip")
 }
 Write-QuinternionArchive -Name "$productName-$version-Windows-x64.zip" -Source 'release' -Prefix '' -Files @(
     "$productName-$version.exe"

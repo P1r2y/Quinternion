@@ -26,11 +26,11 @@ Use the default book immediately, or create a team and add books. Copy the selec
 | `https://sync.example.com/north` | North’s main book |
 | `https://sync.example.com/north/notes` | North’s notes |
 
-In **Cloud**, connect with that address and code. Choose **Upload** once on the device with the manuscript. Other writers check the title and choose **Join**.
+In **Collaborate → Cloud**, connect with that address and code. Choose **Upload** once on the device with the manuscript. Other writers check the title and choose **Join**.
 
 ## Maintain
 
-Use **Admin** to review devices, pause access, back up a book, or choose a signed update. Start with `node start.mjs` when launching manually.
+Use **Admin** to review devices, pause access, back up a book, or check the server’s own signed update feed. Start with `node start.mjs` when launching manually.
 
 For a direct Node deployment, run `node backup.mjs` in the server directory. For Docker, run the commands below from the Compose directory. The snapshots include hosted images. Back up the team registry, the snapshots and your original keys or `.env` somewhere private.
 

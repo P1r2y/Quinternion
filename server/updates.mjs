@@ -9,6 +9,8 @@ export const distribution = ['admin.mjs','admin.html','admin.js','admin.css','se
   'presence.mjs','images.mjs','validate.mjs','wire.mjs','updates.mjs','version.json','update-public.hex','backup.mjs','restore.mjs'];
 const point = Buffer.from(readFileSync(new URL('update-public.hex',import.meta.url),'utf8').trim(),'hex');
 const key = createPublicKey({format:'jwk',key:{kty:'EC',crv:'P-256',x:point.subarray(0,32).toString('base64url'),y:point.subarray(32).toString('base64url')}});
+const channel='https://raw.githubusercontent.com/P1r2y/Quinternion/main/server/update.json';
+const mirror='https://api.github.com/repos/P1r2y/Quinternion/contents/server/update.json?ref=main';
 const base='https://github.com/P1r2y/Quinternion/releases';
 const origin=new Set(['https://github.com','https://release-assets.githubusercontent.com','https://objects.githubusercontent.com']);
 const maxSize=2*1024*1024;
@@ -25,6 +27,7 @@ export function verifyRelease(envelope){
   check(release.project==='P1r2y/Quinternion'&&rank(release.version)>0);
   const asset=release.files.server;
   if(asset){
+    check(/^[a-f0-9]{64}$/.test(asset.sha256));
     check(rank(asset.version)<=rank(release.version));
     check(asset.name==='Quinternion-'+asset.version+'-server.json.gz');
     check(Number.isSafeInteger(asset.size)&&asset.size>0&&asset.size<=maxSize);
@@ -32,11 +35,12 @@ export function verifyRelease(envelope){
   return release;
 }
 async function get(path,limit){
-  let url=new URL(base+path);
-  const signal=AbortSignal.timeout(35000);
+  const checking=path===channel||path===mirror;
+  let url=new URL(checking?path:base+path);
+  const signal=AbortSignal.timeout(checking?10000:35000);
   for(let i=0;i<5;i++){
-    check(origin.has(url.origin));
-    const res=await fetch(url,{signal,redirect:'manual',headers:{'user-agent':'Quinternion updater','accept-encoding':'identity'}});
+    check((checking && i===0)||origin.has(url.origin));
+    const res=await fetch(url,{signal,redirect:'manual',headers:{accept:checking?'application/vnd.github.raw+json':'*/*','user-agent':'Quinternion updater','accept-encoding':'identity'}});
     if(res.status===404){await res.body?.cancel();return null;}
     if(res.status>=300&&res.status<400){
       await res.body?.cancel();
@@ -52,6 +56,7 @@ async function get(path,limit){
 
 function unpack(envelope,content){
   const release=verifyRelease(envelope),asset=release.files.server;
+  check(release.channel==='server' && release.version===asset?.version && Object.keys(release.files).length===1);
   check(asset && content.length===asset.size && createHash('sha256').update(content).digest('hex')===asset.sha256);
   const files=JSON.parse(gunzipSync(content,{maxOutputLength:8*1024*1024}));
   check(Object.keys(files).length===distribution.length && distribution.every(f=>typeof files[f]==='string'));
@@ -87,12 +92,13 @@ export async function checkUpdate(){
   if(cache&&cache.expires>Date.now())return cache.info;
   if(pendingCheck)return pendingCheck;
   pendingCheck=(async()=>{
-    const data=await get('/latest/download/Quinternion-update.json',65536);
-    if(!data)return {status:'unpublished'};
+    const data=await get(channel,65536).catch(()=>null) || await get(mirror,65536);
+    check(data);
     const envelope=JSON.parse(data);
     const release=verifyRelease(envelope);
     const target=release.files.server?.version;
-    const info=!target||rank(target)<=rank(version)?{status:'current'}:{
+    check(release.channel==='server' && target===release.version && Object.keys(release.files).length===1);
+    const info=rank(target)<=rank(version)?{status:'current'}:{
       status:'available',version:target,
       releases:release.releases.filter(row=>rank(row.version)>rank(version)&&rank(row.version)<=rank(target))
     };
@@ -106,7 +112,7 @@ export async function stageUpdate(requested,backup){
   const info=await checkUpdate();
   check(info.status==='available'&&requested===info.version);
   const {envelope,release}=cache, asset=release.files.server;
-  const bytes=await get('/download/v'+asset.version+'/'+asset.name,asset.size);
+  const bytes=await get('/download/server-v'+asset.version+'/'+asset.name,asset.size);
   unpack(envelope,bytes);
   const root=updateDir(),temp=join(root,'pending.tmp');
   await backup();

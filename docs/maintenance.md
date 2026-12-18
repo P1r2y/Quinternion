@@ -1,36 +1,29 @@
 # Maintaining Quinternion
 
-## Before a release
+## Release one component
 
-1. Use a clean checkout and the [build prerequisites](build.md). Run `npm ci`, `npm run check`, and `npm run test:storage`. Test both languages on a small screen.
-2. Add `versions/X.Y.Z/notes.json` with `version`, `date`, `en`, and `zh-CN`. Update the version index and both README files. Use short notes about what changed for writers.
-3. Set the release version in `package.json` and the npm lockfile. For desktop changes, update Cargo.toml, the application entry in Cargo.lock, and tauri.conf.json. For Android, update versionName and versionCode. For server changes, update `server/version.json`. Keep each version component between 0 and 99. The Android code is `(major * 10000 + minor * 100 + patch) * 100`.
-4. Update the version line of both widget guides. Keep the four interactive examples valid.
+Each platform has its own version, signed feed and Git tag. The npm version identifies the shared tools and offline handbook. A platform change can ship without changing the npm version or the other native application.
 
-## Build and sign
+| Component | Version files | Signed feed on main | Command | Release tag |
+| --- | --- | --- | --- | --- |
+| Windows | `Windows/Cargo.toml`, the application entry in `Windows/Cargo.lock`, `Windows/tauri.conf.json` | [Windows/update.json](../Windows/update.json) | `npm run release:windows` | `windows-vX.Y.Z` |
+| Android | `Android/AndroidManifest.xml` | [Android/update.json](../Android/update.json) | `npm run release:android` | `android-vX.Y.Z` |
+| Server | `server/version.json` | [server/update.json](../server/update.json) | `npm run release:server` | `server-vX.Y.Z` |
 
-The release owner keeps two separate identities on a Windows signing machine. Preserve `.local/android-release/` and `.local/release-signing/`. Their protected values are tied to the Windows account. Test a secure recovery plan before changing machines. Never commit private keys or upload these folders.
+1. Start from a clean checkout. Choose the affected component. Keep version parts between 0 and 99. Android's version code is `(major * 10000 + minor * 100 + patch) * 100`. Shared editor changes reach each client when that client next ships. Test both platforms when changing the LAN protocol.
+2. Add `<component>/versions/X.Y.Z/notes.json` using the directory spelling in the table. Include `version`, `date`, `en` and `zh-CN`. Describe changes to that component. Update its links and badges in both READMEs. The old combined records in [versions](../versions/) are frozen.
+3. Run `npm ci` and `npm run check`. For desktop storage or network changes run `npm run test:storage` on Windows. Check narrow screens, English and Chinese, offline editing, joining by invitation, reconnection, conflicts and returning to the original book. Use temporary profiles and invented data.
+4. On the signing machine run the command for the selected platform. The script verifies its native version, signs its own cumulative notes and asset metadata, archives the signed feed and checksums, and prepares `release/<component>/X.Y.Z/`. The feed has a 64 KiB limit. Keep the full notes in the version history. Signed versions are protected against overwrites.
+5. Check the actual artifacts against `SHA256SUMS.txt`. Run the EXE in an isolated profile or verify the APK signature and install it on a test device. Test the extracted server package in a temporary directory and verify backups. Confirm the other feeds are unchanged. Keep binaries, test books and all private credentials out of Git.
+6. Publish the tested assets under the platform tag. The Windows updater needs the EXE gzip file, the Android updater needs the signed APK and the server needs the compressed JSON bundle. Preserve their generated names. Include the other files in that platform’s release directory. Make downloads available before merging the matching feed into `main`. Each release can point to its own tested commit.
+7. Verify the signed feed from a clean session. Update checks read the platform file on `main` directly, with the repository contents API as a fallback. The only release lookup is the selected asset download under its precise tag. Test cancellation, skip-version notes and installation after confirming the offer. The first split build is distributed manually.
 
-```powershell
-npm run release
-```
+The offline handbook is independent. To change its version, update `package.json`, the npm lock file and both widget guide headers. Run `npm run handbook` and check the four interactive examples.
 
-The script builds one EXE, one APK, one bilingual handbook and one server ZIP. The app and admin page default to English and remember explicit language choices. It signs the manifest and writes `release/X.Y.Z/`. A fork must establish its own release endpoint and signing identity. The initialization command `pwsh -File scripts/sign-update.ps1 -Initialize` refuses to overwrite an existing identity. Changing a trusted public key requires a transition release.
+## Signing and recovery
 
-For a targeted fix, use `npm run release -- -Component windows`, `android` or `server`. Unchanged components keep their previous signed download references. A shared UI change requires both client builds. Use a full release for a refreshed all-in-one ZIP.
+Preserve `.local/android-release/` and `.local/release-signing/` on the release owner's Windows machine. Keep encrypted offline backups and test recovery before changing accounts or machines. A fork needs its own download and feed URLs, key pair and Android identity. Changing an existing trusted key requires a planned transition.
 
-## Publish
-
-Test the extracted ZIP with new profiles and a temporary server. Check language switching, an offline edit, two writers on one book, separate book codes, backup and restore. Check that the signed checksum entries match the files.
-
-Commit source, notes, the signed manifest, and checksums. Tag the tested commit `vX.Y.Z`. Publish every file from `release/X.Y.Z/` together in one GitHub Release. Preserve historical tags and assets. Verify the latest manifest and the download links from a clean session.
-
-## Updates and recovery
-
-Updates are optional. The app shows changes since the installed version and fetches only the selected component. Each update contains a complete replacement, so intermediate versions can be skipped.
-
-- **Windows** verifies the signed manifest and compressed executable before replacing the local file. If needed, close the app and restore the adjacent `.previous-*` file under the original EXE name.
-- **Android** checks the package ID, version and signing certificate. Android asks for install approval. For regressions, ship a corrected APK with a higher version code. Export before uninstalling.
-- **Server** snapshots all books before a confirmed upgrade. The launcher verifies the package, activates it after startup, and falls back if startup fails. To return to the shipped code, stop the service and move `data/updates/active.json` aside. Preserve data and keys. For content recovery see [server backups](../server/README.md).
-
-The launcher, deployment files and fonts are outside the code-only update. Ship a full server ZIP for changes to these files. Keep schema changes backward compatible or document a tested data migration before publishing.
+- **Windows** verifies the signed feed, download size, SHA-256 and executable before replacement. Close the app before restoring the adjacent `.previous-*` file to the original name.
+- **Android** checks the package, version and signing certificate. The system asks for installation approval. Fix regressions with a higher version code. Export before uninstalling.
+- **Server** backs up books before a confirmed upgrade. The launcher activates verified code after a successful start. To return to the shipped code, stop the service and move `data/updates/active.json` aside. Preserve databases and keys. Follow the [backup instructions](../server/README.md) for content recovery. Changes to the launcher, deployment files or fonts require the standalone server ZIP.

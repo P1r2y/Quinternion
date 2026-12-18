@@ -3,23 +3,28 @@
 **English** · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/P1r2y/Quinternion/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/P1r2y/Quinternion/actions/workflows/ci.yml)
-[![Version 0.9.8](https://img.shields.io/badge/version-0.9.8-2463a6?style=flat-square)](package.json)
-[![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](src-tauri/Cargo.toml)
-[![CodeMirror 6](https://img.shields.io/badge/CodeMirror-6-D33B33?style=flat-square&logo=codemirror&logoColor=white)](editor.js)
+[![Windows 0.9.9](https://img.shields.io/badge/Windows-0.9.9-2463a6?style=flat-square)](Windows/)
+[![Android 0.9.9](https://img.shields.io/badge/Android-0.9.9-2463a6?style=flat-square)](Android/)
+[![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](Windows/Cargo.toml)
+[![CodeMirror 6](https://img.shields.io/badge/CodeMirror-6-D33B33?style=flat-square&logo=codemirror&logoColor=white)](Shared/editor.js)
 [![Node.js 24](https://img.shields.io/badge/Node.js-24-417E38?style=flat-square&logo=nodedotjs&logoColor=white)](server/README.md)
 [![MIT license](https://img.shields.io/badge/license-MIT-67A119?style=flat-square)](LICENSE)
 
-A local-first novel editor for **Windows and Android**. Write offline or coauthor a chapter in real time on a self-hosted server.
+A local-first novel editor for **Windows and Android**. Write offline, host a room on your local network, or coauthor a chapter on a self-hosted server.
 
 Keep your outline, characters, plot threads, calendar, and maps beside your draft. Preview Markdown, LaTeX, and interactive widgets without leaving the editor.
 
 ## Quick start
 
-[Windows x64](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8.exe) · [Android](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8.apk) · [Full ZIP](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8.zip) · [Version history](versions/README.md)
+[Windows x64](https://github.com/P1r2y/Quinternion/releases/download/windows-v0.9.9/Quinternion-0.9.9.exe) · [Android](https://github.com/P1r2y/Quinternion/releases/download/android-v0.9.9/Quinternion-0.9.9.apk) · [Version history](versions/README.md)
 
 No account is required. The app opens in English by default. Switch to Simplified Chinese in **Settings**.
 
-**Self-hosting** · [Download the server](https://github.com/P1r2y/Quinternion/releases/download/v0.9.8/Quinternion-0.9.8-Server.zip) · [Setup guide](server/README.md)
+**Local network** · Open **Collaborate → LAN** on either device. Choose **Host a room** and share the invitation privately. Other writers paste it, connect, check the title and join. Keep the host app in the foreground. [LAN guide](docs/lan.md)
+
+**Updates** · Each platform has its own signed update feed. Choose **Settings → Check for updates** to see the changes and download size for this device.
+
+**Self-hosting** · [Download the server](https://github.com/P1r2y/Quinternion/releases/download/server-v0.9.9/Quinternion-0.9.9-Server.zip) · [Setup guide](server/README.md)
 
 Host several teams and books on one server. Each book has its own address, access code, and database. The admin page opens in English and has a language switch in the header.
 
@@ -36,6 +41,7 @@ npm start
 | Audience | Guides |
 | --- | --- |
 | Writers | [Writing and backups](docs/writing.md) · [Widgets](docs/widgets.md) |
+| Source | [Windows](Windows/) · [Android](Android/) · [Shared editor](Shared/) · [Server](server/) |
 | Developers | [Build and test](docs/build.md) · [Map integration](docs/maps.md) · [Sync server](server/README.md) |
 | Maintainers | [Releases and recovery](docs/maintenance.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) |
 

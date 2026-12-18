@@ -200,7 +200,7 @@ function handbook(widgets){
   };
 }
 
-const appCSS=read('workspace.css');
+const appCSS=read('Shared/workspace.css');
 function part(from,to){
   const start=appCSS.indexOf(from),end=to?appCSS.indexOf(to,start):appCSS.length;
   if(start<0||end<=start)throw Error('Missing style rule for '+from);
@@ -346,7 +346,7 @@ footer a:hover{text-decoration:underline}
 const js=(await build.build({
   plugins:[require('./localize.cjs').plugin],
   banner:{js:"globalThis.__qiEnglish=true;"},
-  stdin:{contents:`import './core.js';import './controls.js';import {widgets} from './widgets.js';(${start})(widgets,${handbook},${labels(handbook.toString())});`,resolveDir:root},
+  stdin:{contents:`import './core.js';import './controls.js';import {widgets} from './widgets.js';(${start})(widgets,${handbook},${labels(handbook.toString())});`,resolveDir:path.join(root,'Shared')},
   bundle:true,write:false,format:'iife',minify:true,target:'chrome105',charset:'utf8'
 })).outputFiles[0].text;
 const digest=crypto.createHash('sha256').update(js).digest('base64');

@@ -1,10 +1,9 @@
 import {createServer} from 'node:http';
-import {connectionCode,container,setting,storage,language} from './runtime.mjs';
+import {capacity,connectionCode,container,setting,storage,language} from './runtime.mjs';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {library} from './library.mjs';
 import {adminHandler} from './admin.mjs';
-import {capacity} from './presence.mjs';
 
 const host=setting('BIND')||(container?'0.0.0.0':'127.0.0.1');
 const port=Number(setting('PORT')||8787);
