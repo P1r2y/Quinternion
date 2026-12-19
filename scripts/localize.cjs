@@ -60,6 +60,8 @@ function css(source){
 }
 function bootstrap(platform='Windows'){
   const version=require('./platform.cjs').version(platform);
+  const note=path.join(root,platform,'versions',version,'notes.json');
+  const beta=fs.existsSync(note)&&JSON.parse(fs.readFileSync(note,'utf8')).stage==='Beta';
   const native={};
   for(const dir of [platform+'/src']){
     for(const file of fs.readdirSync(path.join(root,dir)).filter(s=>/\.(rs|java)$/.test(s))){
@@ -75,6 +77,7 @@ function bootstrap(platform='Windows'){
     .replace('__NATIVE_LABELS__',()=>JSON.stringify(native))
     .replace('__SHELL_LABELS__',()=>JSON.stringify(labels))
     .replace('__VERSION__',version)
+    .replace('__DISPLAY_VERSION__',version+(beta?' Beta':''))
     .replace('__PLATFORM__',platform)
     .replace('__PREVIEW__',String(process.argv.includes('--ui-preview')));
 }

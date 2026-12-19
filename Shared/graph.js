@@ -142,7 +142,23 @@ window.Graph=(()=>{
   }
   function textLines(text,width){const max=Math.max(2,Math.floor((width-24)/13)),lines=[];for(const paragraph of String(text||'').slice(0,2048).split('\n')){let str='',n=0;for(const ch of paragraph){const step=/[\u0000-\u00ff]/.test(ch)?.55:1;if(n+step>max){lines.push(str);str='';n=0;}str+=ch;n+=step;}lines.push(str);}return lines;}
   function shapeMarkup(n,ghost=false){const cls=ghost?'ghost-shape':'node-shape';if(n.shape==='circle')return '<ellipse class="'+cls+'" cx="'+n.w/2+'" cy="'+n.h/2+'" rx="'+n.w/2+'" ry="'+n.h/2+'"/>';if(n.shape==='diamond')return '<polygon class="'+cls+'" points="'+n.w/2+',0 '+n.w+','+n.h/2+' '+n.w/2+','+n.h+' 0,'+n.h/2+'"/>';return '<rect class="'+cls+'" width="'+n.w+'" height="'+n.h+'" rx="'+(n.shape==='text'?3:9)+'" '+(n.shape==='text'?'fill="transparent"':'')+'/>';}
-  function draw(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;paint()});}
+  // A background layout has no canvas dimensions yet. Fit once on the next
+  // visible frame, then leave later manual pan and zoom choices alone.
+  const pendingFits=new WeakSet();
+  function fitAfterLayout(target,reverse){
+    if(reverse&&pendingFits.delete(target))return;
+    pendingFits.add(target);
+  }
+  function draw(){
+    if(!frame)frame=requestAnimationFrame(()=>{
+      if(svg&&board&&pendingFits.has(board)&&svg.clientWidth>100&&svg.clientHeight>140){
+        pendingFits.delete(board);
+        fit();
+      }
+      frame=0;
+      paint();
+    });
+  }
   function sync(host,items){let cache=markupCache.get(host);if(!cache){cache=new Map();markupCache.set(host,cache);}const keep=new Set();for(const [id,html] of items){keep.add(id);const old=cache.get(id);if(old?.html===html)continue;const wrapper=document.createElementNS('http://www.w3.org/2000/svg','svg');wrapper.innerHTML=html;const el=wrapper.firstElementChild;if(old?.el.isConnected)old.el.replaceWith(el);else host.append(el);cache.set(id,{el,html});}for(const [id,old] of cache)if(!keep.has(id)){old.el.remove();cache.delete(id);}}
   function hit(e){const node=e.target.closest('[data-node]')?.dataset.node,edge=e.target.closest('[data-edge]')?.dataset.edge;if(node)return{id:node,type:'node'};if(edge)return{id:edge,type:'edge'};if(dense()){index.ensure(board);return GraphCanvas.hit(world(e),index,route,board.view.k);}return null;}
   function paint(){if(!svg||!board)return;index.ensure(board);const {x,y,k}=board.view;$('graph-world').setAttribute('transform','translate('+x+' '+y+') scale('+k+')');$('grid-dots').setAttribute('patternTransform','translate('+x+' '+y+') scale('+k+')');$('graph-zoom').textContent=Math.round(k*100)+'%';
@@ -198,13 +214,17 @@ window.Graph=(()=>{
   function doubleClick(e){const picked=hit(e)||GraphCanvas.hit(world(e),index,route,board.view.k),n=picked?.type==='node'?picked.id:null,edge=picked?.type==='edge'?picked.id:null;if(n)editLabel(n);else if(edge){select(edge,'edge');$('graph-text')?.focus();}else if(tool==='cursor'){const p=world(e);setTool('rect');addShape(draftShape(p));}}
   function editLabel(id){finishLabel();const n=nodeBy(id);if(!n)return;select(id,'node');const {x,y,k}=board.view,input=document.createElement('textarea');input.className='graph-label-input';input.id='graph-label-input';input.setAttribute('aria-label','文字');input.placeholder='文字';input.value=n.text;Object.assign(input.style,{left:x+n.x*k+'px',top:y+n.y*k+'px',width:Math.max(90,n.w*k)+'px',height:Math.max(50,n.h*k)+'px'});svg.parentElement.append(input);let saved=false;input.oninput=()=>{if(!saved){checkpoint();saved=true;}n.text=input.value;Presence.note('boards',board.id,id);draw();App.changed('boards');if($('graph-text'))$('graph-text').value=n.text;};input.onblur=()=>input.remove();input.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'||(e.key==='Enter'&&(e.ctrlKey||e.metaKey))){input.blur();svg.focus();}};input.focus();input.select();}
   function finishLabel(){$('graph-label-input')?.remove();}
-  function inspector(){const host=$('graph-inspector');if(!host)return;const obj=selected?.type==='node'?nodeBy(selected.id):edgeBy(selected?.id);if(!obj){host.innerHTML='';return;}const isNode=selected.type==='node';host.innerHTML='<aside class="graph-inspector"><textarea id="graph-text" placeholder="文字" aria-label="文字">'+esc(obj.text)+'</textarea>'+(isNode?'<div class="swatches">'+colors.map(c=>'<button class="swatch '+(obj.color===c?'selected':'')+'" style="background:'+c+'" data-color-pick="'+c+'" aria-label="颜色"></button>').join('')+'</div>':'')+'<div class="inspector-actions">'+(isNode?button('复制','graph-copy','copy')+button('连线','graph-connect','link'):button('箭头','graph-arrow','arrow','class="'+(obj.arrow?'active':'')+'"')+button('复位','graph-route','restore'))+button('删除','graph-delete','trash')+'</div></aside>';
+  function inspector(){const host=$('graph-inspector');if(!host)return;const obj=selected?.type==='node'?nodeBy(selected.id):edgeBy(selected?.id);if(!obj){UI.closeSurface(host.firstElementChild);return;}
+    const fresh=!host.firstElementChild||host.firstElementChild.inert;
+    UI.stopSurface(host.firstElementChild);
+    const isNode=selected.type==='node';host.innerHTML='<aside class="graph-inspector"><textarea id="graph-text" placeholder="文字" aria-label="文字">'+esc(obj.text)+'</textarea>'+(isNode?'<div class="swatches">'+colors.map(c=>'<button class="swatch '+(obj.color===c?'selected':'')+'" style="background:'+c+'" data-color-pick="'+c+'" aria-label="颜色"></button>').join('')+'</div>':'')+'<div class="inspector-actions">'+(isNode?button('复制','graph-copy','copy')+button('连线','graph-connect','link'):button('箭头','graph-arrow','arrow','class="'+(obj.arrow?'active':'')+'"')+button('复位','graph-route','restore'))+button('删除','graph-delete','trash')+'</div></aside>';
     const marker=isNode?center(obj):route(obj)?.mid;
     if(marker){
       const {x,y,k}=board.view, panel=host.firstElementChild;
       panel.classList.toggle('dock-left',marker.x*k+x>svg.clientWidth/2);
       panel.classList.toggle('dock-low',svg.clientWidth<410&&marker.y*k+y<svg.clientHeight/2);
     }
+    if(fresh)UI.openSurface(host.firstElementChild);
     $('graph-text').onfocus=checkpoint;$('graph-text').oninput=e=>{obj.text=e.target.value;Presence.note('boards',board.id,obj.id);draw();App.changed('boards');};host.querySelectorAll('[data-color-pick]').forEach(b=>b.onclick=()=>{checkpoint();obj.color=b.dataset.colorPick;App.changed('boards');draw();inspector();});
   }
   function removeSelected(){if(!selected)return;finishLabel();checkpoint();if(selected.type==='node'){board.nodes=board.nodes.filter(n=>n.id!==selected.id);board.edges=board.edges.filter(e=>e.from!==selected.id&&e.to!==selected.id);}else board.edges=board.edges.filter(e=>e.id!==selected.id);selected=null;connection=null;App.changed('boards');draw();inspector();}
@@ -225,5 +245,5 @@ window.Graph=(()=>{
   function destroy(){cancelAnimationFrame(frame);frame=0;hovered=null;index=new GraphIndex();mounted=false;UI.closeMenu();cleanup.forEach(f=>f());cleanup=[];svg=null;drag=null;connection=null;hover=null;}
   function register(){Object.assign(App.actions,{'board-add':()=>{const b={id:uid(),name:'',nodes:[],edges:[],view:{x:70,y:80,k:1}};App.state.boards.push(b);App.ui.board=b.id;App.changed('boards');App.render();rename();},'board-name':rename,'board-delete':()=>{if(board)App.remove('boards',board.id);},'graph-plus':()=>zoom(1.2),'graph-minus':()=>zoom(1/1.2),'graph-fit':fit,'graph-delete':removeSelected,'graph-undo':()=>history(true),'graph-redo':()=>history(false),'graph-arrow':toggleArrow,'graph-copy':duplicate,'graph-connect':connectSelected,'graph-route':resetRoute});}
   window.addEventListener('DOMContentLoaded',register);
-  return {render,destroy,escape,reconcile,receive,peers,locate,redraw(){if(mounted)draw();},get busy(){return !!drag;}};
+  return {render,destroy,escape,reconcile,receive,peers,locate,fitAfterLayout,redraw(){if(mounted)draw();},get busy(){return !!drag;}};
 })();

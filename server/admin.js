@@ -284,7 +284,7 @@ function renderDevices(){
 }
 function render(){
   $('connection').textContent=t($('connection').classList.contains('down')?'offline':'online');
-  $('version').textContent='v'+data.version;
+  $('version').textContent='v'+data.version+(data.stage==='Beta'?' Beta':'');
   $('teamCount').textContent=data.teams.length;
   $('bookCount').textContent=data.books.length;
   choices($('teamlist'),data.teams,team,'team');
@@ -361,7 +361,8 @@ async function copy(secret) {
     if(start!==session||selected!==data.path)return;
     try{await navigator.clipboard.writeText(value);notify(t('copied'));}
     catch{
-      if(start!==session)return;
+      // A delayed clipboard failure must not cover a newer prompt.
+      if(start!==session||selected!==data.path||document.querySelector('dialog[open]'))return;
       $('clip').value=value;
       $('manual').showModal();
       $('clip').select();

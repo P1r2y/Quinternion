@@ -1,4 +1,4 @@
-export function validate(s, previous) {
+export function validate(s, previous, validateTerrain) {
   if (!s || s.version !== 1 || typeof s.id !== 'string') throw Error('备份格式无效');
   for (const k of ['chapters', 'people', 'queue', 'story', 'boards', 'maps', 'trash', 'versions'])
     if (!Array.isArray(s[k])) throw Error('备份不完整');
@@ -75,8 +75,10 @@ export function validate(s, previous) {
     }
   }
   for (const m of s.maps) {
-    if (m.kind !== 'image' || !Array.isArray(m.pins)) throw Error('地图无效');
-    if (!/^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,/.test(m.src || ''))
+    if (!Array.isArray(m.pins)) throw Error('地图无效');
+    if (m.kind === 'terrain' && validateTerrain) validateTerrain(m.src,m.appearance);
+    else if (m.kind !== 'image') throw Error('地图无效');
+    else if (typeof m.src !== 'string' || !/^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,/.test(m.src))
       throw Error('图片无效');
     for (const p of m.pins)
       if (!validId(p.id) || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !validLinks(p.links))
@@ -103,7 +105,7 @@ export function validate(s, previous) {
       maps: [],
     };
     probe[t.kind] = t.items.map((i) => ({ ...i, ...(t.kind === 'chapters' ? { parentId: null } : {}) }));
-    validate(probe);
+    validate(probe, undefined, validateTerrain);
   }
   for (const v of s.versions)
     if (

@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { setting, language } from './runtime.mjs';
-import { version, checkUpdate, stageUpdate } from './updates.mjs';
+import { version, stage, checkUpdate, stageUpdate } from './updates.mjs';
 
 const digest = value=>createHash('sha256').update(value).digest();
 const files = new Map([
@@ -60,7 +60,7 @@ export function adminHandler({token,provider}) {
     if(!['check','install'].includes(action)){
       try{
         const result=await provider.request(args);
-        return send({...result,version,managed:!!process.send,busy});
+        return send({...result,version,stage,managed:!!process.send,busy});
       }catch(e){return send({error:e.message==='exists'?'exists':action==='backup'?'backup':'team'},409);}
     }
     if(action==='check'){

@@ -33,10 +33,10 @@ test('both READMEs link the same clients and one server package', () => {
   });
   assert.deepEqual(downloads[0],downloads[1]);
   assert.equal(downloads[0].length,3);
-  for(const ext of ['.exe','.apk','-Server.zip']){
+  for(const ext of ['-Setup-x64.exe','.apk','-Server.zip']){
     const entries=downloads[0].filter(link=>link.endsWith(ext));
     assert.equal(entries.length,1);
-    const channel={'.exe':'windows','.apk':'android','-Server.zip':'server'}[ext];
+    const channel={'-Setup-x64.exe':'windows','.apk':'android','-Server.zip':'server'}[ext];
     const tag=entries[0].split('/').at(-2);
     const version=entries[0].split('/').pop().slice('Quinternion-'.length,-ext.length);
     assert.equal(tag,channel+'-v'+version);
@@ -151,12 +151,16 @@ test('server checker rejects a different feed, retries the repository and coales
 
 test('failed checks can retry, repeated checks share a verified result, and other versions stay hidden',async()=>{
   const records=[];
-  const el=()=>({style:{setProperty(){}},isConnected:true,setAttribute(){},append(...items){records.push(...items);}});
+  const el=()=>({style:{setProperty(){}},isConnected:true,closest(s){return s==='[inert]'&&this.inert?this:null;},
+    setAttribute(){},append(...items){records.push(...items);}});
   let checks=0;
   const fields={'check-updates':el(),'update-status':el(),'install-update':el(),'update-notes':el()};
-  const document={documentElement:el(),body:{querySelectorAll:()=>[]},getElementById:id=>fields[id]||el(),createElement:el};
-  const scope={document,localStorage:{getItem:()=>null},App:{modal(){}},N:{textButton:()=>''}};
+  const document={documentElement:el(),body:{querySelectorAll:()=>[]},getElementById:id=>fields[id]||el(),createElement:el,addEventListener(){}};
+  let dialogs=0;
+  const scope={document,localStorage:{getItem:()=>null},App:{modal(){dialogs++;}},N:{textButton:()=>''},
+    matchMedia:()=>({matches:false,addEventListener(){}})};
   scope.window=scope;
+  runInNewContext(read('Shared/ui.js'),scope);
   scope.__TAURI__={core:{invoke:async command=>{
     assert.equal(command,'update_check');
     if(++checks===1)throw Error('offline');
@@ -166,8 +170,16 @@ test('failed checks can retry, repeated checks share a verified result, and othe
   await scope.Locale.update();
   assert.equal(fields['check-updates'].textContent,'Retry');
   assert.equal(fields['check-updates'].disabled,false);
+  // A response returning during the exit animation can populate the cache
+  // but must not reopen a dialog that is already on its way out.
+  const reply=scope.Locale.update();
+  fields['update-status'].inert=true;
+  await reply;
+  assert.equal(dialogs,0);
+  fields['update-status'].inert=false;
   await scope.Locale.update();
   await scope.Locale.update();
+  assert.equal(dialogs,2);
   assert.equal(checks,2);
   assert.deepEqual(records.slice(0,5).map(item=>item.textContent),
     ['Download · 1.00 MiB','v1.0.2','Change 1.0.2','v1.0.1','Change 1.0.1']);

@@ -34,7 +34,7 @@ struct Account {
 
 // Protect the endpoint together with the bearer token, so a modified project
 // cannot redirect a saved credential to another server.
-fn protect(mut input: Vec<u8>, seal: bool) -> Result<Vec<u8>, String> {
+pub(crate) fn protect(mut input: Vec<u8>, seal: bool) -> Result<Vec<u8>, String> {
     if input.is_empty() || input.len() > 16384 {
         return Err("连接信息无效".into());
     }

@@ -1,4 +1,10 @@
 import './controls.js';
+import {UserSettings} from './user-settings.js';
+window.UserSettings=UserSettings;
+import {Agent} from './agent.js';
+window.Agent=Agent;
+import {agentEdit,agentPreview,suggest} from './agent-marks.js';
+import {isolateHistory} from '@codemirror/commands';
 import { Scaling } from './scaling.js';
 window.Scaling=Scaling;
 import { Archives } from './archives.js';
@@ -17,7 +23,11 @@ import { Preview } from './preview.js';
 import { pinsFor, equal } from './team-model.js';
 import { Presence } from './presence.js';
 import { validate } from '../server/validate.mjs';
+import { validateTerrain, parseMapFile, MAX_HTML } from './terrain-format.js';
+import { mountTerrain } from './terrain.js';
 import { Collaboration } from './collaboration.js';
+import * as StoryModel from './story-index.js';
+window.StoryModel=StoryModel;
 import { EditorState, Transaction } from '@codemirror/state';
 import { EditorView, keymap, placeholder, Decoration } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, undo, redo } from '@codemirror/commands';
@@ -27,7 +37,8 @@ window.pinsFor = pinsFor;
 window.sameValue = equal;
 window.Preview = Preview;
 window.Presence = Presence;
-window.validateWork = validate;
+window.validateWork = state => validate(state, undefined, validateTerrain);
+window.Terrain = { mount:mountTerrain, parse:parseMapFile, limit:MAX_HTML };
 window.Collaboration = Collaboration;
 window.Writer = (() => {
   const sessions = new WeakMap(),
@@ -171,6 +182,7 @@ window.Writer = (() => {
         return Decoration.set([activeLine.range(state.doc.lineAt(caret.head).from)]);
       }),
       Presence.editMarks,
+      agentPreview,
       history({ minDepth: 60 }),
       EditorView.lineWrapping,
       placeholder('正文'),
@@ -212,7 +224,7 @@ window.Writer = (() => {
           s.text = null;
           s.words += added - removed;
           const isRemote = update.transactions.some((tr) => tr.annotation(Transaction.remote));
-          if (isRemote) {
+          if (isRemote || update.transactions.some(tr=>tr.annotation(agentEdit))) {
             App.changed('chapters');
             App.status();
             App.refreshMatches(false);
@@ -386,6 +398,30 @@ window.Writer = (() => {
   }
   return {
     textEdit,
+    previewAgent(value){
+      if(!editor||editor.composing)return;
+      if(value&&(value.chapter!==current||value.to>editor.state.doc.length||Preview.shown))return;
+      editor.dispatch({effects:suggest.of(value)});
+    },
+    applyAgent(chapter,change,person){
+      if(editor&&current===chapter){
+        if(Preview.shown)Preview.set(false);
+        editor.dispatch({changes:change,annotations:[agentEdit.of(person.id),isolateHistory.of('full')],
+          effects:EditorView.scrollIntoView(change.from,{y:'nearest'})});
+      }else{
+        // Preserve the detached editor's undo stack and mapped selection.
+        // Never mount a background chapter or disturb the active viewport.
+        const cached=sessions.get(chapter);
+        if(cached?.state){
+          const tr=cached.state.update({changes:change,annotations:[agentEdit.of(person.id),isolateHistory.of('full')]});
+          cached.words+=words(change.insert)-words(tr.startState.doc.sliceString(change.from,change.to));
+          cached.state=tr.state;cached.text=null;
+          if(cached.scroll)cached.scroll=cached.scroll.map(tr.changes);
+          if(cached.place)cached.place={...cached.place,position:tr.changes.mapPos(cached.place.position)};
+        }else chapter.text=chapter.text.slice(0,change.from)+change.insert+chapter.text.slice(change.to);
+        App.changed('chapters');
+      }
+    },
     beforeSwitch,
     mount,
     destroy,

@@ -2997,8 +2997,9 @@ dependencies = [
 
 [[package]]
 name = "quinternion-desktop"
-version = "0.9.9"
+version = "1.0.0"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
  "flate2",
  "hex",

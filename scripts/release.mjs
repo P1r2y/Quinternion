@@ -44,6 +44,13 @@ if(platform==='Windows'){
   const exe=readFileSync(join(release,prefix+'.exe'));
   assert.equal(exe.toString('ascii',0,2),'MZ');
   assets.add(prefix+'.exe');
+  // The installer is a separate first-install asset. Existing applications
+  // verify and download the single executable through the original feed.
+  const installer=prefix+'-Setup-x64.exe';
+  if(existsSync(join(release,installer))){
+    assert.equal(readFileSync(join(release,installer)).toString('ascii',0,2),'MZ');
+    assets.add(installer);
+  }
   name=prefix+'.exe.gz';
   limit=48*1024*1024;
   assert.ok(exe.length<=limit);

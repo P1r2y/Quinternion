@@ -1,0 +1,7 @@
+{
+  "version": "1.0.0",
+  "stage": "Beta",
+  "date": "2026-12-19",
+  "en": "1.0.0 Beta, upgrading from 0.9.9. Updated validation for shared work and local map imports. Admin controls stay steady when pressed and the clipboard fallback respects the active dialog. Back up server data before upgrading.",
+  "zh-CN": "1.0.0 Beta，更新自 0.9.9。调整共享作品和本地地图的校验逻辑，改进管理页按钮和复制提示，避免遮挡正在操作的弹窗。更新前请备份服务端数据。"
+}

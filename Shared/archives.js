@@ -18,6 +18,8 @@ function changed(scope){
   schedule();
 }
 function init(){
+  const saved=Number(localStorage.getItem(key)??15);
+  period=periods.includes(saved)?saved:15;
   ready=true;
   const since=Number(localStorage.getItem('quinternion-archive-due'));
   if(since>0){dirty=true;due=since+period*60000;schedule();}
@@ -44,16 +46,24 @@ function settings(){
   row.innerHTML='<span>定时备份</span><select id="backup-interval" aria-label="定时备份">'+periods.map(n=>'<option value="'+n+'">'+(n?n+' 分钟':'关闭')+'</option>').join('')+'</select><button class="button">本地</button>';
   const select=row.querySelector('select');
   select.value=String(period);
-  select.onchange=()=>{period=Number(select.value);localStorage.setItem(key,String(period));due=0;schedule();};
+  select.onchange=()=>{period=Number(select.value);localStorage.setItem(key,String(period));window.UserSettings?.changed();due=0;schedule();};
   row.querySelector('button').onclick=manage;
   document.querySelector('#line-height').closest('.settings-row').after(row);
 }
 async function manage(){
+  const opener=document.querySelector('.backup-row .button');
+  if(!opener||opener.disabled)return;
+  opener.disabled=true;
+  let first;
+  try{first=await call('list');}catch{App.toast('读取失败');return;}
+  finally{opener.disabled=false;}
+  if(!UI.live(opener))return;
   App.modal('本地备份','<div id="archive-list"></div>','<small>保留最近 12 份</small><button id="archive-now" class="button primary">立即</button>');
   const list=document.getElementById('archive-list');
   const now=document.getElementById('archive-now');
-  async function show(){
-    const items=await call('list');
+  async function show(initial){
+    const items=initial||await call('list');
+    if(!UI.live(list))return;
     list.replaceChildren();
     if(!items.length)list.textContent='暂无备份';
     for(const {id,at,bytes} of items){
@@ -65,7 +75,7 @@ async function manage(){
         if(e.target.tagName!=='BUTTON')return;
         try{
           const text=await call('read',id);
-          if(!row.isConnected)return;
+          if(!UI.live(row))return;
           const name='五纸帖-'+stamp.replaceAll(':','-')+'.json';
           if(e.target===row.lastElementChild)await App.importBackup(new File([text],name));
           else await App.exportFile(text,name,'json');
@@ -75,6 +85,6 @@ async function manage(){
     }
   }
   now.onclick=async()=>{now.disabled=true;try{await save();await show();}catch{}finally{now.disabled=false;}};
-  try{await show();}catch{list.textContent='读取失败';}
+  await show(first);
 }
 export const Archives={init,settings,changed};

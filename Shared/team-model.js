@@ -25,7 +25,7 @@ function clean(value, localLinks = false) {
 }
 // The flat keys make a chapter edit independent of the person's card or the chapter order.
 const mapKeys = new WeakMap();
-// Match imported images by stored bytes, independently of the local filename.
+// Match normalized map data independently of the local name and camera.
 export function atlasKey(map) {
   const cached = mapKeys.get(map);
   if (cached?.src === map.src) return cached.key;
@@ -36,7 +36,7 @@ export function atlasKey(map) {
     a = Math.imul(a ^ code, 16777619);
     b = Math.imul(b, 33) ^ code;
   }
-  const key = 'img-' + map.src.length + '-' + (a >>> 0).toString(36) + '-' + (b >>> 0).toString(36);
+  const key = (map.kind==='terrain'?'terrain-':'img-') + map.src.length + '-' + (a >>> 0).toString(36) + '-' + (b >>> 0).toString(36);
   mapKeys.set(map, { src: map.src, key });
   return key;
 }
@@ -49,6 +49,8 @@ export function capture(
 ) {
   if (scopes && [...scopes].some(key=>key.startsWith('text/')))
     scopes=new Set([...scopes,'chapters']);
+  if(scopes && [...scopes].some(key=>key.startsWith('story/')))
+    scopes=new Set([...scopes,'story']);
   const full = !base || !scopes || scopes.has('all');
   const result = full ? {} : { ...base };
   if (full || scopes.has('title')) result.title = s.title;
@@ -108,6 +110,19 @@ export function typingChanges(state,base,scopes,chapter) {
     }
   }
   return changes;
+}
+// Existing events and holidays do not change the collection order. For inserts,
+// deletions, mixed changes and conflict recovery we still capture the full group.
+export function storyChanges(base,scopes,find){
+  const result=[];
+  for(const key of scopes){
+    if(!key.startsWith('story/'))return null;
+    const before=base[key],item=find(key.slice(6));
+    if(!before||!item||item.id!==before.id)return null;
+    const after=clean(item);
+    if(!equal(before,after))result.push({key,before,after});
+  }
+  return result;
 }
 export function diff(base, next) {
   const ops = [];

@@ -37,7 +37,7 @@ button:hover:not(:disabled),button.selected{background:var(--active)}
 button.primary,button.primary:not(:disabled):hover{background:var(--ink);color:var(--paper)}
 button.primary:not(:disabled):hover{opacity:.86}
 button:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--muted);outline-offset:2px}
-button:not(:disabled):active{transform:scale(.966)}
+button:not(:disabled):active{filter:brightness(.96)}
 input{min-width:0;flex:1}
 input[readonly]{cursor:text}
 svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round}
@@ -144,7 +144,9 @@ dialog::backdrop{background:#10100d42}
   .device .latency{display:none}
 }
 @media(prefers-reduced-motion:no-preference){
-  dialog[open],#offer,#dashboard,#login{animation:appear .16s var(--ease)}
+  dialog[open]{animation:dialog-in .16s var(--ease)}
+  @keyframes dialog-in{from{scale:.985}to{scale:1}}
+  #offer,#dashboard,#login{animation:appear .16s var(--ease)}
   @keyframes appear{from{opacity:.3}to{opacity:1}}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none}}

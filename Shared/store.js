@@ -2,7 +2,12 @@
 window.Store = (()=>{
   let db,server=false,revision=0;
   const kinds=['chapters','people','queue','story','boards','maps','trash','versions'],cached=new Map(),metaCache=new Map();
-  function signature(kind,item){if(kind==='chapters'||kind==='versions'){const {text,...rest}=item;return [text,JSON.stringify(rest)];}return [JSON.stringify(item)];}
+  // Large immutable sources can be compared without re-encoding them on every pin edit.
+  function signature(kind,item){
+    if(kind==='maps'){const {src,...rest}=item;return [src,JSON.stringify(rest)];}
+    if(kind==='chapters'||kind==='versions'){const {text,...rest}=item;return [text,JSON.stringify(rest)];}
+    return [JSON.stringify(item)];
+  }
   const same=(a,b)=>a&&a.length===b.length&&a.every((value,i)=>value===b[i]);
   function seed(state){cached.clear();metaCache.clear();if(!state)return;for(const kind of kinds){const records=new Map();state[kind].forEach((item,position)=>records.set(item.id,{position,signature:signature(kind,item)}));cached.set(kind,records);}for(const [key,value] of Object.entries(state))if(!kinds.includes(key))metaCache.set(key,(key==='team'||key==='cloud')?value:JSON.stringify(value));}
   async function saveNative(state,scopes){
@@ -29,19 +34,23 @@ window.Store = (()=>{
       const json=JSON.stringify(value);
       if(previous!==json){patch.meta[key]=JSON.parse(json);metaNext.set(key,json);}
     }
+    const storyIds=new Set();
+    if(!all&&!scopes.has('story'))for(const key of scopes)if(key.startsWith('story/'))storyIds.add(key.slice(6));
     const textIds=new Set();
     if(!all&&!scopes.has('chapters'))for(const key of scopes)if(key.startsWith('text/'))textIds.add(key.split('/')[1]);
-    let one;
+    let one,storyOnly;
     for(const kind of kinds){
       const textOnly=kind==='chapters'&&textIds.size>0;
-      if(!all&&!textOnly&&!scopes.has(kind)&&!(kind==='maps'&&scopes.has('pins')))continue;
+      const eventOnly=kind==='story'&&storyIds.size>0;
+      if(!all&&!textOnly&&!eventOnly&&!scopes.has(kind)&&!(kind==='maps'&&scopes.has('pins')))continue;
       const old=cached.get(kind)||new Map(),records=new Map();
       const visit=(item,position)=>{
         const sig=signature(kind,item),previous=old.get(item.id);
         records.set(item.id,{position,signature:sig});
         if(previous?.position===position && same(previous.signature,sig))return;
         const longText=kind==='chapters'||kind==='versions';
-        const value=JSON.parse(sig[longText?1:0]);
+        const value=JSON.parse(sig[longText||kind==='maps'?1:0]);
+        if(kind==='maps')value.src=sig[0];
         if(longText)value.text=sig[0];
         if(kind==='chapters' && previous && sig[0]?.length>=16384 && typeof previous.signature[0]==='string'){
           const edit=Writer.textEdit(previous.signature[0],sig[0]);
@@ -52,6 +61,12 @@ window.Store = (()=>{
         }
         patch.upserts.push({kind,id:item.id,position,value});
       };
+      const appended=eventOnly && state.story.length===old.size+1 && storyIds.has(state.story.at(-1).id) && !old.has(state.story.at(-1).id);
+      if(eventOnly&&(appended||old.size===state.story.length)&&[...storyIds].every(id=>state.story[old.get(id)?.position??old.size]?.id===id)){
+        for(const id of storyIds){const pos=old.get(id)?.position??old.size;visit(state.story[pos],pos);}
+        storyOnly=records;
+        continue;
+      }
       if(textOnly&&[...textIds].every(id=>state.chapters[old.get(id)?.position]?.id===id)){
         for(const id of textIds){const index=old.get(id).position;visit(state.chapters[index],index);}
         one=records;
@@ -72,6 +87,7 @@ window.Store = (()=>{
       }
     }
     const result=await desktop.save(patch);revision=result.revision;
+    if(storyOnly)for(const [id,record] of storyOnly)cached.get('story').set(id,record);
     if(one)for(const [id,record] of one)cached.get('chapters').set(id,record);
     for(const [kind,records] of next)cached.set(kind,records);for(const [key,json] of metaNext)metaCache.set(key,json);
   }

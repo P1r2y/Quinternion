@@ -1,6 +1,7 @@
 param(
     [ValidateSet('all','windows','android','server')][string]$Component='all',
-    [switch]$BuildOnly, [switch]$PackOnly, [switch]$ServerZipOnly
+    [switch]$BuildOnly, [switch]$PackOnly, [switch]$ServerZipOnly,
+    [string]$MakeNsis=$env:QUINTERNION_MAKENSIS
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
@@ -8,7 +9,7 @@ if($PackOnly -and $BuildOnly){throw 'Choose only one build phase'}
 if($ServerZipOnly){$Component='server';$PackOnly=$true}
 if($Component -eq 'all'){
     foreach($name in 'windows','android','server'){
-        & $PSCommandPath -Component $name -BuildOnly:$BuildOnly -PackOnly:$PackOnly
+        & $PSCommandPath -Component $name -BuildOnly:$BuildOnly -PackOnly:$PackOnly -MakeNsis $MakeNsis
     }
     return
 }
@@ -50,6 +51,9 @@ try {
             Invoke-ReleaseStep pwsh -NoProfile -File scripts/android.ps1
             Copy-Item -LiteralPath "release/$prefix.apk" -Destination "$dir/$prefix.apk"
         }
+    }
+    if($Component -eq 'windows' -and $MakeNsis){
+        Invoke-ReleaseStep pwsh -NoProfile -File scripts/windows-installer.ps1 -Version $version -MakeNsis $MakeNsis -Executable "$dir/$prefix.exe" -Output "$dir/$prefix-Setup-x64.exe"
     }
     if($BuildOnly){return}
     if($Component -eq 'server'){

@@ -1,4 +1,4 @@
-import { apply, capture, diff, equal, materialize, typingChanges } from './team-model.js';
+import { apply, capture, diff, equal, materialize, storyChanges, typingChanges } from './team-model.js';
 import { checkBook, checkedPatch, expandText, patch, replay } from '../server/wire.mjs';
 import { encodeChanges } from './client-changes.js';
 
@@ -190,12 +190,14 @@ async function exchange(r) {
   r.notice = null;
   const pushed = !c.flight && notice?.revision === c.revision + 1 && notice.id === c.id;
   if (!c.flight && !pushed && r.dirty.size) {
-    const typing = typingChanges(App.state,c.base,r.dirty,Writer.chapter);
-    const current = typing ? null : capture(App.state, false, c.base, r.dirty);
-    const changes = encodeChanges(typing || diff(c.base, current), r.compact, current);
+    const edits = typingChanges(App.state,c.base,r.dirty,Writer.chapter)
+      ?? storyChanges(c.base,r.dirty,StoryCalendar.find);
+    const current = edits ? null : capture(App.state, false, c.base, r.dirty);
+    const changes = encodeChanges(edits || diff(c.base, current), r.compact, current);
     r.dirty.clear();
     pending(r, changes.length > 0);
     if (changes.length) {
+      r.flightAuthor=Presence.authorForFlight(changes);
       c = { ...c, flight: { request: crypto.randomUUID(), changes } };
       writeCloud(c);
       await App.flush();
@@ -242,7 +244,7 @@ async function exchange(r) {
   if (!r.closing) ensurePresence(c, reply);
   const next = incomingBook(c, reply);
   if (reply.accepted && c.flight && !retrying && reply.revision === c.revision + 1)
-    Presence.acknowledge(reply.revision, c.flight.changes);
+    Presence.acknowledge(reply.revision, c.flight.changes,r.flightAuthor??null);
   if (c.flight && !reply.accepted && reply.revision === c.revision) throw Error('更新尚未保存');
   if (reply.revision !== c.revision || c.flight) {
     if (!reply.accepted || reply.batches || reply.book) {
@@ -471,7 +473,7 @@ async function enter(auth, address, project, compact, sharedPins) {
   App.changed('team');
   writeCloud({ ...c, address, auth, sharedPins, original: c.original ?? !project });
   await App.flush();
-  App.closeModal();
+  if (!auth?.lan) App.closeModal();
   await start(compact);
 }
 function sessionDialog() {
@@ -509,7 +511,11 @@ function sessionDialog() {
   if (lan==='guest' && !link) {
     const reconnect=document.getElementById('cloud-sync');
     reconnect.textContent='重新连接';
-    reconnect.onclick=()=>lanDialog(true);
+    reconnect.onclick=()=>{
+      if(connecting)return;
+      App.modal('重新连接',lanForm(true));
+      bindLan(++promptId,true);
+    };
   }
   document.getElementById('cloud-leave').onclick = async (e) => {
     if(lan==='guest' && (room?.pending || room?.status==='离线') && !e.currentTarget.dataset.confirm){
@@ -537,23 +543,22 @@ async function hostSaved(revision) {
   if(!active(r) || App.state.cloud.revision<revision)throw Error('保存未完成');
 }
 
-function lanDialog(reconnect=false) {
-  if(connecting)return;
-  const id=++promptId;
-  const tabs='<div class="lan-tabs"><button type="button" id="cloud-open">云端</button><button type="button" aria-pressed="true">局域网</button></div>';
+function lanForm(reconnect=false) {
   const host='<div class="lan-create"><strong>'+N.esc(App.state.title||'未命名')+'</strong>'+
     '<small>共享当前作品，包含历史和回收内容</small>'+
     '<div id="lan-network"></div><button class="button" type="button" id="lan-host" disabled>创建房间</button></div>';
-  App.modal(reconnect?'重新连接':'协作',
-    '<form id="lan-connect" class="cloud-form">'+(reconnect?'':tabs+host)+
+  return '<form id="lan-connect" class="cloud-form">'+(reconnect?'':host)+
     '<label>加入房间<input required name="invite" placeholder="粘贴地址和房间码" autocomplete="off" autocapitalize="off" spellcheck="false"></label>'+
     '<small>使用同一局域网，房主需保持应用在前台</small>'+
-    '<output role="status"></output><div class="cloud-actions"><button class="button" type="submit" id="lan-join">连接</button></div></form>');
+    '<output role="status"></output><div class="cloud-actions"><button class="button" type="submit" id="lan-join">连接</button></div></form>';
+}
+
+function bindLan(id,reconnect=false) {
   const form=document.getElementById('lan-connect');
   const output=form.querySelector('output'), invite=form.elements.invite;
   const hostButton=document.getElementById('lan-host'), join=document.getElementById('lan-join');
   let verified,ip;
-  const live=()=>form.isConnected && promptId===id;
+  const live=()=>UI.live(form) && promptId===id;
   const lock=value=>{
     connecting=value;
     invite.readOnly=value;
@@ -567,12 +572,11 @@ function lanDialog(reconnect=false) {
       if(reconnect){
         if(App.state.cloud?.id!==project?.id)throw Error('云端作品已更换');
         stop(room);
-        App.closeModal();
         await start(true);
       }else{
         await enter({lan:role},candidate.address,project,true,true);
       }
-      sessionDialog();
+      if(live())sessionDialog();
     }catch(e){
       link=null;
       await candidate.close();
@@ -580,7 +584,6 @@ function lanDialog(reconnect=false) {
     }
   }
   if(!reconnect){
-    document.getElementById('cloud-open').onclick=()=>{if(!connecting)openDialog();};
     const network=document.getElementById('lan-network');
     addresses().then(list=>{
       if(!live())return;
@@ -638,6 +641,34 @@ function lanDialog(reconnect=false) {
   };
 }
 
+function bindConnectionTabs(cloud,id) {
+  const body=cloud.closest('.modal-body');
+  const cloudButton=document.getElementById('cloud-open');
+  const lanButton=document.getElementById('lan-open');
+  let lan;
+  function select(useLan) {
+    if(connecting || cloud.hidden===useLan)return;
+    Controls.close();
+    UI.resizeHeight(body,()=>{
+      // Keep both forms in this dialog. Only enumerate adapters on first use.
+      if(!lan){
+        cloud.insertAdjacentHTML('afterend',lanForm());
+        lan=document.getElementById('lan-connect');
+        bindLan(id);
+      }
+      cloud.hidden=useLan;
+      lan.hidden=!useLan;
+      cloudButton.setAttribute('aria-pressed',String(!useLan));
+      lanButton.setAttribute('aria-pressed',String(useLan));
+      body.scrollTop=0;
+    });
+    (useLan?lanButton:cloudButton).focus({preventScroll:true});
+  }
+  cloudButton.onclick=()=>select(false);
+  lanButton.onclick=()=>select(true);
+  if(window.QuinternionAndroid)cloudButton.focus({preventScroll:true});
+}
+
 function openDialog() {
   if (room) {
     sessionDialog();
@@ -646,16 +677,16 @@ function openDialog() {
   const id = ++promptId;
   const legacy = App.state.team?.client && App.state.team?.home;
   const html =
+    '<div class="lan-tabs"><button type="button" id="cloud-open" aria-pressed="true">云端</button><button type="button" id="lan-open" aria-pressed="false">局域网</button></div>' +
     '<form id="cloud-connect" class="cloud-form">' +
-    '<div class="lan-tabs"><button type="button" aria-pressed="true">云端</button><button type="button" id="lan-open">局域网</button></div>' +
     '<label>地址<input name="address" placeholder="https://…" aria-label="地址" required autocomplete="off" spellcheck="false"></label>' +
     '<label>连接码<input name="token" type="password" aria-label="连接码" autocomplete="off" required></label>' +
     '<output role="status"></output><div class="cloud-actions">' +
     (legacy ? '<button class="button" type="button" id="cloud-restore">本机</button>' : '') +
     '<button class="button" id="cloud-connect-btn" type="submit">连接</button></div></form>';
   App.modal('协作', html);
-  document.getElementById('lan-open').onclick=()=>{if(!connecting)lanDialog();};
   const form = document.getElementById('cloud-connect');
+  bindConnectionTabs(form,id);
   const button = form.querySelector('#cloud-connect-btn');
   if (legacy)
     form.querySelector('#cloud-restore').onclick = async () => {
@@ -696,7 +727,7 @@ function openDialog() {
         const auth = await invoke('cloud_seal', { url, token: secret });
         const info = await request(auth, 'info');
         if (
-          !form.isConnected ||
+          !UI.live(form) ||
           id !== promptId ||
           url !== address.value.trim() ||
           secret !== token.value.trim()

@@ -16,6 +16,14 @@ Switch languages on the welcome page or in **Settings**. For an optional update,
 
 For a [LAN room](lan.md), both Windows and Android can host or join. To work through a dedicated server, open **Collaborate → Cloud**.
 
+## Story calendar
+
+Open **Calendar → Story** to organize parallel timelines, dated events and yearly holidays. See the [story calendar guide](story-calendar.md).
+
+## Export a manuscript
+
+In **Write → Export**, choose **Text** (`.txt`) for chapter titles and text, **Markdown** (`.md`) for headings that reflect the chapter tree, or **Backup** (`.json`) to move the full work, including local [maps](maps.md), pins and history. The save dialog filters by the format already chosen.
+
 ## Backups
 
 Windows stores work in `%APPDATA%\Quinternion\work`. Android uses private app storage.

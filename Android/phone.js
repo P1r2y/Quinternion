@@ -21,6 +21,7 @@
     if (Controls.close(true)) return true;
     if (UI.menuOpen) UI.closeMenu();
     else if ($('.modal')) App.closeModal();
+    else if (window.Agent?.back()) return true;
     else if (Composer.open) Composer.close();
     else if (Preview.shown && document.querySelector('.editing-source')) document.querySelector('.editing-source .block-edit').click();
     else if (document.body.classList.contains('book-open')) drawer(false);

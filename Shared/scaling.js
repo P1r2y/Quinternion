@@ -15,7 +15,7 @@ function apply(percent) {
     });
   }
 }
-function set(value) {
+function set(value,remember=true) {
   zoom=Math.max(min,Math.min(max,Math.round((Number(value)||100)/5)*5));
   const slider=document.getElementById('ui-scale');
   if(slider) {
@@ -25,7 +25,7 @@ function set(value) {
   cancelAnimationFrame(frame);
   frame=requestAnimationFrame(()=>{
     apply(zoom);
-    try{localStorage.setItem('ui-scale',String(zoom))}catch{}
+    if(remember)try{localStorage.setItem('ui-scale',String(zoom));window.UserSettings?.changed();}catch{}
     App.resizeWriting();
   });
 }
@@ -40,7 +40,7 @@ function settings(){
   row.querySelector('button').onclick=()=>set(100);
 }
 window.addEventListener('DOMContentLoaded',()=>{
-  set(localStorage.getItem('ui-scale')||100);
+  set(localStorage.getItem('ui-scale')||100,false);
   document.addEventListener('keydown',e=>{
     if(!e.isComposing && (e.ctrlKey||e.metaKey) && !e.altKey && ['0','+','=','-'].includes(e.key)){
       e.preventDefault();
@@ -52,4 +52,4 @@ window.addEventListener('DOMContentLoaded',()=>{
     if(Math.abs(physical-vp.width*vp.scale)>2)apply(zoom);
   });
 });
-export const Scaling={settings};
+export const Scaling={settings,restore:()=>set(localStorage.getItem('ui-scale')||100,false)};

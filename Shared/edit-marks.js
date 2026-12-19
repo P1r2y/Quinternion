@@ -1,3 +1,4 @@
+import {agentEdit} from './agent-marks.js';
 import { Annotation, StateEffect, Transaction } from '@codemirror/state';
 import { Decoration, ViewPlugin } from '@codemirror/view';
 
@@ -85,7 +86,7 @@ function remap(edits, changes) {
   return mapped.slice(-maxEdits);
 }
 
-function record(edits, changes, before, now, remote = false, revision) {
+function record(edits, changes, before, now, remote = false, revision, assistant) {
   const mapped = remap(edits, changes);
   if (remote && !window.Collaboration?.active) return mapped;
   const chapter = Writer.chapter?.id;
@@ -98,12 +99,12 @@ function record(edits, changes, before, now, remote = false, revision) {
     if (recent.length > maxEdits) recent.shift();
   });
   for (const { a, b, from, to } of recent) {
-    const owner = remote ? Presence.matchAuthor(chapter, from, to, revision) : 'local';
+    const owner = assistant || (remote ? Presence.matchAuthor(chapter, from, to, revision) : 'local');
     const removed = excerpt(before, a, b);
     const prior = edits.at(-1);
     const backspace = prior?.from === b && a < b;
     addEdit(mapped, owner, from, to, removed, backspace, now, revision);
-    if (!remote && Presence.active) Presence.note('chapters', chapter, '', from, to);
+    if (!remote && !assistant && Presence.active) Presence.note('chapters', chapter, '', from, to);
   }
   return mapped;
 }
@@ -205,7 +206,8 @@ class EditLayer {
             tr.startState.doc,
             now,
             remote,
-            tr.annotation(revisionNumber)
+            tr.annotation(revisionNumber),
+            tr.annotation(agentEdit)
           );
       }
       if (tr.effects.some((effect) => effect.is(refreshMarks))) refresh = true;

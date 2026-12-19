@@ -18,6 +18,9 @@ window.App = (()=>{
     refreshViews.clear();
   }
   function changed(scope='all'){
+    if(scope==='all'||scope==='cloud')window.Agent?.onBook();
+    if(scope==='all'||scope==='story')StoryCalendar.invalidate();
+    else if(scope.startsWith('story/'))StoryCalendar.clearViews();
     Archives.changed(scope);
     dirtyScopes.add(scope);
     Collaboration.edited(scope);
@@ -36,9 +39,9 @@ window.App = (()=>{
     saveTimer=setTimeout(()=>flush().catch(()=>{}),live?(textOnly?26:90):400);
     if(!maxSaveTimer)maxSaveTimer=setTimeout(()=>{maxSaveTimer=0;flush().catch(()=>{});},live?180:1500);
     if(!Dock.ready)return;
-    const affected=scope==='all'?['outline','people','queue','calendar']:refreshKinds[textOnly?'chapters':scope];
+    const affected=scope==='all'?['outline','people','queue','calendar']:refreshKinds[textOnly?'chapters':scope.startsWith('story/')?'story':scope];
     if(!affected)return;
-    for(const id of affected)if(id!==ui.view&&Dock.visible(id))refreshViews.add(id);
+    for(const id of affected)if(id!==ui.view&&Dock.visible(id)&&!(id==='calendar'&&ui.calendar==='story'&&(textOnly||scope==='chapters'||scope==='stats')))refreshViews.add(id);
     if(refreshViews.size){clearTimeout(refreshTimer);refreshTimer=setTimeout(refreshCompanions,500);}
   }
   async function flush(){
@@ -89,7 +92,7 @@ window.App = (()=>{
       };
     }
     function options(names){
-      if(!body.isConnected)return;
+      if(!UI.live(body))return;
       prepare(body,'fontFamily',defaultFont,common,names);
       prepare(chrome,'uiFont','',{'':'默认',QuinternionRound:'圆体',QuinternionHand:'手写',...common},names);
     }
@@ -159,6 +162,7 @@ window.App = (()=>{
     for(const {item:c,depth,hasChildren} of tree(chapters)){
       ordinal++;
       byId.get(c.id).level=depth+1;
+      byId.get(c.id).ordinal=ordinal;
       if(c.parentId&&hidden.has(c.parentId)){hidden.add(c.id);continue;}
       if(ui.collapsed.has(c.id))hidden.add(c.id);
       const toggle=hasChildren?button('展开','tree-toggle',ui.collapsed.has(c.id)?'chevron':'down',`data-id="${c.id}" aria-expanded="${!ui.collapsed.has(c.id)}"`):'<small class="row-number">'+String(ordinal).padStart(2,'0')+'</small>';
@@ -180,7 +184,7 @@ window.App = (()=>{
   }
   function render(){if(!Dock.ready)return;renderPane(ui.view);navigation();chapterTree();status()}
   function activateView(id){if(ui.view!==id){tick();writingAt=0;if(ui.view==='write')snapshot()}ui.view=id;navigation();chapterTree();status();Writer.selectionStatus();remember()}
-  function unmount(id){if(id==='images')Shelf.stop();if(id==='maps')Maps.destroy();if(id==='graph')Graph.destroy();if(id==='write'){UI.finishTurn();snapshot();Writer.destroy()}}
+  function unmount(id){if(id==='calendar')StoryCalendar.clearViews();if(id==='images')Shelf.stop();if(id==='maps')Maps.destroy();if(id==='graph')Graph.destroy();if(id==='write'){UI.finishTurn();snapshot();Writer.destroy()}}
   function beforeViewChange(id){if(id==='write'){UI.finishTurn();snapshot();Writer.destroy()}}
   function resizeWriting(){Writer.resize()}
   // Intentional navigation gets a dissolve. Internal jumps that must resolve
@@ -189,13 +193,19 @@ window.App = (()=>{
     UI.finishTurn();
     const here=Dock.content;
     const target=Dock.mounted.includes(v);
-    const chapter=v==='write'&&id&&id!==Writer.chapter?.id;
-    if(!here||target&&!chapter)return go(v,id);
-    const host=target?document.querySelector('[data-pane=write] .paper'):here.closest('[data-group]');
-    UI.dissolve(host,()=>go(v,id));
+    if(!here||target)return go(v,id);
+    UI.dissolve(here.closest('[data-group]'),()=>go(v,id));
   }
   function go(v,id){
     UI.finishTurn();
+    if(v==='write'&&id&&Writer.chapter&&Writer.chapter.id!==id&&Dock.visible('write')){
+      const from=treeRowsById.get(Writer.chapter.id)?.ordinal,to=treeRowsById.get(id)?.ordinal;
+      const paper=document.querySelector('[data-pane=write] .paper');
+      return UI.dissolve(paper,()=>navigate(v,id),to<from?-1:1);
+    }
+    return navigate(v,id);
+  }
+  function navigate(v,id){
     if(v==='write'&&id&&Writer.chapter&&Writer.chapter.id!==id)Writer.beforeSwitch();
     dismissOpening();tick();writingAt=0;if(ui.view==='write')snapshot();if(v==='write'&&id)ui.chapter=id;const mounted=Dock.mounted.includes(v);const refresh=(v==='write'&&id&&Writer.chapter!==activeChapter())||(v==='graph'&&$('#board-select')?.value!==ui.board)||(v==='maps'&&$('#map-select')?.value!==ui.map);Dock.open(v);if(mounted&&refresh)renderPane(v);
     if(v==='write'&&id){
@@ -209,7 +219,7 @@ window.App = (()=>{
     }
     remember()
   }
-  function remember(){try{localStorage.setItem('novel-ui',JSON.stringify({view:ui.view,chapter:ui.chapter,board:ui.board,map:ui.map,calendar:ui.calendar,storyDate:StoryCalendar.date}))}catch{}}
+  function remember(){try{localStorage.setItem('novel-ui',JSON.stringify({view:ui.view,chapter:ui.chapter,board:ui.board,map:ui.map,calendar:ui.calendar,storyDate:StoryCalendar.date,storyLine:ui.storyLine,storyView:ui.storyView}))}catch{}}
   function addChapter(parentId=null){snapshot();const c={id:uid(),title:'',text:'',summary:'',parentId,links:[]};state.chapters.push(c);if(parentId)ui.collapsed.delete(parentId);ui.chapter=c.id;changed('chapters');go('write',c.id);setTimeout(()=>$('#chapter-title')?.focus(),20)}
   let findTimer;
   function writerChange(diff){
@@ -308,9 +318,10 @@ window.App = (()=>{
     if($('#find-box').hidden===!!ui.find)$('#find-box').hidden=!ui.find;
     const context=pane.querySelector('.context-panel');
     if(ui.context){
-      if(context)context.outerHTML=contextHTML(c);
+      if(context){UI.stopSurface(context);context.outerHTML=contextHTML(c,true);}
       else pane.insertAdjacentHTML('beforeend',contextHTML(c));
-    }else context?.remove();
+      if(!context||context.inert)UI.openSurface(pane.querySelector('.context-panel'));
+    }else if(context)UI.closeSurface(context);
     for(const action of ['context','find']){
       pane.closest('.dock-pane').querySelector('[data-action="'+action+'"]')?.setAttribute('aria-pressed',String(ui[action]));
     }
@@ -329,7 +340,7 @@ window.App = (()=>{
     if(at===-1||!next)return;
     browse('write',next.item.id);
   }
-  function contextHTML(c){const refs=references(c);return `<aside class="context-panel"><div class="context-panel-head"><span>关联</span>${button('添加','link-chapter','plus')}</div>${refs.map(r=>`<button class="list-option" data-ref-kind="${r.kind}" data-ref-id="${r.item.id}">${icon(kindIcon[r.kind])}<span>${esc(name(r.item))}</span></button>`).join('')}${c.summary?`<div class="outline-note">${esc(c.summary)}</div>`:''}</aside>`}
+  function contextHTML(c,refresh=false){const refs=references(c);return `<aside class="context-panel${refresh?' panel-updated':''}"><div class="context-panel-head"><span>关联</span>${button('添加','link-chapter','plus')}</div>${refs.map(r=>`<button class="list-option" data-ref-kind="${r.kind}" data-ref-id="${r.item.id}">${icon(kindIcon[r.kind])}<span>${esc(name(r.item))}</span></button>`).join('')}${c.summary?`<div class="outline-note">${esc(c.summary)}</div>`:''}</aside>`}
   function renderOutline(){tools(button('分组','chapter-group','folder')+button('缩进','chapter-indent','indent')+button('提升','chapter-outdent','outdent')+button('子章','chapter-child','plus')+textButton('添加','chapter-add','plus'));$('#view-count').textContent=state.chapters.length;view().innerHTML=`<div class="content"><div class="outline-list">${!state.chapters.length?'<div class="empty">'+icon('list')+'</div>':tree(state.chapters).map(({item:c,depth})=>`<div class="outline-row ${c.id===ui.chapter?'active':''}" draggable="true" data-outline="${c.id}" data-level="${depth+1}" style="--depth:${Math.min(12,depth)}"><button type="button" class="grip" data-branch="${c.id}" title="第 ${depth+1} 层" aria-label="层级">${icon(c.group?"folder":"grip")}</button><div class="outline-info"><input class="outline-title" data-title-id="${c.id}" placeholder="标题" aria-label="标题" value="${esc(c.title)}"><textarea class="outline-summary" data-summary-id="${c.id}" rows="1" placeholder="梗概" aria-label="梗概">${esc(c.summary)}</textarea></div><span class="outline-count">${Writer.count(c)} 字</span>${button('正文','open-chapter','pen',`data-id="${c.id}"`)}${button('删除','delete-chapter','trash',`data-id="${c.id}"`)}</div>`).join('')}</div></div>`}
   function renderPeople(query=''){tools(textButton('添加','person-add','plus'),'<label class="search-field toolbar-search">'+icon('search')+'<input id="person-search" placeholder="搜索" aria-label="搜索" value="'+esc(query)+'"></label>');$('#view-count').textContent=state.people.length;view().innerHTML='<div class="content"><div class="cards" id="person-cards">'+peopleCards(query)+'</div></div>';$('#person-search').oninput=e=>$('#person-cards').innerHTML=peopleCards(e.target.value)}
   function peopleCards(query){const people=state.people.filter(p=>(name(p)+' '+p.body+' '+(p.fields||[]).map(f=>f.key+f.value).join(' ')).toLowerCase().includes(query.toLowerCase()));return people.map(p=>'<article class="person-card" data-person="'+p.id+'" tabindex="0"><div class="avatar">'+(p.image?'<img src="'+esc(p.image)+'" alt="">':icon('person'))+'</div><h3>'+esc(name(p))+'</h3><p>'+esc(p.body||p.fields?.[0]?.value||'')+'</p></article>').join('')||'<div class="empty">'+icon(query?'search':'person')+'</div>'}
@@ -372,7 +383,12 @@ window.App = (()=>{
   function renderCalendar(){const modes='<div class="segmented"><button data-calendar="record" class="'+(ui.calendar==='record'?'active':'')+'">记录</button><button data-calendar="story" class="'+(ui.calendar==='story'?'active':'')+'">故事</button></div>';
     const yearControl='<div class="year-control">'+button('上年','year-prev','left')+'<span>'+ui.year+'</span>'+button('下年','year-next','chevron')+'</div>';
     const metrics='<div class="segmented"><button data-metric="words" class="'+(ui.metric==='words'?'active':'')+'">字数</button><button data-metric="time" class="'+(ui.metric==='time'?'active':'')+'">时长</button></div>';
-    tools(ui.calendar==='story'?textButton('添加','story-add','plus'):metrics,modes+(ui.calendar==='record'?yearControl:StoryCalendar.controls()));if(ui.calendar==='story'){StoryCalendar.render();return}
+    if(ui.calendar==='story'){
+      tools('',StoryCalendar.controls(modes));
+      StoryCalendar.render();
+      return;
+    }
+    tools(metrics,modes+yearControl);
     const year=ui.year;const yearly=Object.entries(state.stats).filter(([d])=>d.startsWith(year+'-'));const words=yearly.reduce((n,[,s])=>n+s.added-s.removed,0),seconds=yearly.reduce((n,[,s])=>n+s.seconds,0);const selected=state.stats[ui.date]||{added:0,removed:0,seconds:0};
     view().innerHTML=`<div class="calendar-content"><div class="metrics"><div><div class="metric-label">字数</div><div class="metric-value">${words.toLocaleString()}<small>字</small></div></div><div><div class="metric-label">时长</div><div class="metric-value">${Math.floor(seconds/3600)}<small>小时</small> ${Math.floor(seconds/60)%60}<small>分钟</small></div></div></div><div class="heat-panel"><div class="heatmap">${heatmap(year)}</div><div class="heat-legend"><span>少</span>${['#f0f2f3','#dce9d9','#a8c9a6','#77aa81','#4a7c5d'].map(c=>`<i style="background:${c}"></i>`).join('')}<span>多</span></div></div><div class="day-detail"><strong>${ui.date.replaceAll('-',' · ')}</strong><span>${(selected.added-selected.removed).toLocaleString()} 字</span><span>${time(selected.seconds)}</span></div></div>`;
     view().querySelectorAll('[data-day]').forEach(el=>{el.onmouseenter=()=>heatTip(el);el.onfocus=()=>heatTip(el);el.onmouseleave=()=>$('#heat-tip').hidden=true;el.onblur=()=>$('#heat-tip').hidden=true});
@@ -380,47 +396,228 @@ window.App = (()=>{
   function heatmap(year){const start=new Date(year,0,1),end=new Date(year,11,31);const base=new Date(year,0,1-start.getDay());let html='<span></span>'+['日','一','二','三','四','五','六'].map(x=>`<span class="heat-label">${x}</span>`).join('');const max=Math.max(1,...Object.entries(state.stats).filter(([d])=>d.startsWith(year+'-')).map(([,s])=>ui.metric==='time'?s.seconds:Math.max(0,s.added-s.removed)));const weeks=Math.ceil((Math.round((end-base)/86400000)+1)/7);let month=-1;
     for(let w=0;w<weeks;w++){let label='';for(let i=0;i<7;i++){const d=new Date(base);d.setDate(base.getDate()+w*7+i);if(d.getFullYear()===year&&d.getDate()===1&&d.getMonth()!==month){month=d.getMonth();label=month+1+'月'}}html+=`<span class="heat-label">${label}</span>`;for(let i=0;i<7;i++){const d=new Date(base);d.setDate(base.getDate()+w*7+i);if(d.getFullYear()!==year){html+='<span></span>';continue}const k=dayKey(d),s=state.stats[k]||{added:0,removed:0,seconds:0},v=ui.metric==='time'?s.seconds:Math.max(0,s.added-s.removed);const level=v?Math.min(4,Math.max(1,Math.ceil(v/max*4))):0;html+=`<button class="heat-cell ${k===ui.date?'selected':''} ${k>dayKey()?'future':''}" data-day="${k}" data-level="${level}" aria-label="${k} ${s.added-s.removed} 字 ${Math.floor(s.seconds/60)} 分钟"></button>`}}return html}
   function heatTip(el){const k=el.dataset.day,s=state.stats[k]||{added:0,removed:0,seconds:0},tip=$('#heat-tip'),r=el.getBoundingClientRect();tip.innerHTML=`${k}<br>${s.added-s.removed} 字　${time(s.seconds)}`;tip.hidden=false;tip.style.left=Math.min(window.innerWidth-205,r.left-40)+'px';tip.style.top=Math.max(40,r.top-70)+'px'}
-  function references(obj){return (obj.links||[]).map(l=>({kind:l.kind,item:state[l.kind]?.find(x=>x.id===l.id)})).filter(x=>x.item)}
+  function references(obj){return (obj.links||[]).map(l=>({kind:l.kind,item:l.kind==='story'?StoryCalendar.find(l.id):state[l.kind]?.find(x=>x.id===l.id)})).filter(x=>x.item)}
   function chips(obj){return `<div class="links">${references(obj).map(r=>`<button class="link-chip" data-ref-kind="${r.kind}" data-ref-id="${r.item.id}">${icon(kindIcon[r.kind])}<span>${esc(name(r.item))}</span></button>`).join('')}</div>`}
-  function jump(kind,id){if(kind==='chapters')go('write',id);if(kind==='people'){go('people');editItem('people',id)}if(kind==='queue'){go('queue');editItem('queue',id)}if(kind==='story'){ui.calendar='story';StoryCalendar.select(state.story.find(item=>item.id===id)?.date);go('calendar');editItem('story',id)}if(kind==='boards'){ui.board=id;go('graph')}if(kind==='maps'){ui.map=id;go('maps')}}
-  let returnTo,focusTask;
-  function modal(title,body,footer='',wide=false){dismissOpening();UI.closeMenu();const opener=returnTo||document.activeElement;closeModal(false);returnTo=opener;$('#modal-root').innerHTML=`<div class="modal-backdrop"><section class="modal ${wide?'wide':''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header class="modal-head"><span>${esc(title)}</span>${button('关闭','modal-close','close')}</header><div class="modal-body">${body}</div>${footer?`<footer class="modal-footer">${footer}</footer>`:''}</section></div>`;const backdrop=$('.modal-backdrop');Controls.mount(backdrop);backdrop.addEventListener('mousedown',e=>{if(e.target===backdrop)closeModal()});focusTask=requestAnimationFrame(()=>{
-      if(!backdrop.isConnected||backdrop.contains(document.activeElement))return;
-      const field=backdrop.querySelector('#item-title,#branch-name,#profile-name,#global-search,#link-search,.modal-search')||
-        backdrop.querySelector('.modal-body input:not([type=hidden],[type=checkbox],[type=range],[hidden],[disabled]),.modal-body textarea')||
-        backdrop.querySelector('.modal-head button');
+  function jump(kind,id,occurrence){if(kind==='chapters')go('write',id);if(kind==='people'){go('people');editItem('people',id)}if(kind==='queue'){go('queue');editItem('queue',id)}if(kind==='story'){
+      const row=StoryCalendar.find(id);
+      if(!StoryCalendar.locate(row,occurrence))return;
+      ui.calendar='story';
+      if(ui.view!=='calendar'||!document.querySelector('[data-pane="calendar"] .story-calendar'))go('calendar');
+      StoryCalendar.editScope(row,occurrence,(record,series)=>editItem('story',record.id,series?record:null,series));
+    }if(kind==='boards'){ui.board=id;go('graph')}if(kind==='maps'){ui.map=id;go('maps')}}
+  let returnTo,focusTask,draftGuard,releaseDialog,handoff,detail;
+  function dialogHTML(title,body,footer,wide){
+    return `<section class="modal ${wide?'wide':''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header class="modal-head"><span>${esc(title)}</span>${button('关闭','modal-close','close')}</header><div class="modal-body">${body}</div>${footer?`<footer class="modal-footer">${footer}</footer>`:''}</section>`;
+  }
+  function bindDialog(dialog,rect){
+    Controls.mount(dialog);
+    releaseDialog=UI.watchDialog(dialog,rect);
+    focusTask=requestAnimationFrame(()=>{
+      if(!UI.live(dialog)||dialog.contains(document.activeElement))return;
+      const field=dialog.querySelector('#item-title,#branch-name,#profile-name,#global-search,#link-search,.modal-search')||
+        dialog.querySelector('.modal-body input:not([type=hidden],[type=checkbox],[type=range],[hidden],[disabled]),.modal-body textarea')||
+        dialog.querySelector('.modal-head button');
       field?.focus({preventScroll:true});
+      if(field?.closest('.modal-body')&&innerHeight<520)field.scrollIntoView({block:'nearest'});
     });
   }
+  function modal(title,body,footer='',wide=false){
+    dismissOpening();
+    UI.closeMenu();
+    const opener=returnTo||handoff?.opener||document.activeElement;
+    closeModal(false);
+    returnTo=opener;
+    const previous=handoff;
+    handoff=null;
+    const backdrop=previous?.backdrop||document.createElement('div');
+    let from;
+    if(!previous){
+      backdrop.className='modal-backdrop';
+      backdrop.addEventListener('mousedown',e=>{
+        if(e.target===backdrop){e.preventDefault();closeModal();}
+      });
+      $('#modal-root').append(backdrop);
+    }else{
+      from=UI.stopSurface(previous.dialog,previous.closing);
+      backdrop.inert=false;
+    }
+    // Transfer the live backdrop. A switch only changes the dimensions, and a
+    // rapid reopen reverses the previous exit instead of fading from zero.
+    backdrop.innerHTML=dialogHTML(title,body,footer,wide);
+    const dialog=backdrop.firstElementChild;
+    bindDialog(dialog,previous?.rect);
+    if(!previous||from)UI.openSurface(dialog,{veil:backdrop,from});
+  }
+  // A nested editor can return to the exact same form, including unsaved
+  // values, pending model changes and scroll position. Only one page is active.
+  function detailModal(title,body,footer){
+    const parent=$('#modal-root .modal');
+    if(!parent||!releaseDialog||detail||draftGuard||modalCleanup)return modal(title,body,footer);
+    UI.closeMenu();Controls.close();cancelAnimationFrame(focusTask);
+    const backdrop=parent.parentElement,rect=releaseDialog();
+    UI.stopSurface(parent);
+    detail={parent,focus:document.activeElement,scroll:parent.querySelector('.modal-body').scrollTop};
+    parent.inert=true;parent.hidden=true;
+    parent.classList.replace('modal','parked-dialog');
+    backdrop.insertAdjacentHTML('afterbegin',dialogHTML(title,body,footer,false));
+    bindDialog(backdrop.firstElementChild,rect);
+  }
   function closeModal(restore=true){
+    const dialog=$('#modal-root .modal');
+    if(!dialog||!releaseDialog)return true;
+    if(restore&&draftGuard?.())return false;
+    draftGuard=null;
     Controls.close();cancelAnimationFrame(focusTask);
+    if(restore&&detail){
+      const {parent,focus,scroll}=detail;detail=null;
+      const rect=releaseDialog();
+      dialog.remove();
+      parent.classList.replace('parked-dialog','modal');parent.inert=false;parent.hidden=false;
+      parent.querySelector('.modal-body').scrollTop=scroll;
+      releaseDialog=UI.watchDialog(parent,rect);
+      if(focus?.isConnected)focus.focus({preventScroll:true});
+      return true;
+    }
+    detail=null;
     const opener=returnTo;returnTo=null;
-    const {recordId:id,recordKind:kind}=$('.modal')?.dataset||{};
+    const {recordId:id,recordKind:kind}=dialog.dataset;
     const pane=kind?view():null;
     const scroll=pane?.scrollTop;
-    if(modalCleanup){const fn=modalCleanup;modalCleanup=null;fn()}
-    $('#modal-root').replaceChildren();
+    const previous={backdrop:dialog.parentElement,rect:releaseDialog(),opener,dialog,closing:false};
+    releaseDialog=null;
+    if(modalCleanup){const fn=modalCleanup;modalCleanup=null;fn();}
     if(pane?.isConnected)pane.scrollTop=scroll;
-    if(!restore)return;
-    let target=opener?.isConnected && opener!==document.body ? opener : null;
-    if(!target&&kind){
-      const [key,action]={queue:['queue-edit','queue-add'],people:['person','person-add'],story:['story-tag','story-add']}[kind];
-      target=$('[data-'+key+'="'+CSS.escape(id)+'"]')||$('[data-action="'+action+'"]');
-    }
-    target?.focus({preventScroll:true});
+    previous.backdrop.inert=true;
+    // Some actions close then reopen (including a draft's queued return).
+    // Wait for the handoff before starting an exit or moving focus.
+    handoff=previous;
+    queueMicrotask(()=>{
+      if(handoff!==previous)return;
+      previous.closing=true;
+      const rect=previous.rect;
+      if(rect){
+        dialog.style.width=rect.width+'px';dialog.style.height=rect.height+'px';
+      }
+      UI.closeSurface(dialog,()=>{
+        if(handoff!==previous)return;
+        handoff=null;
+        previous.backdrop.remove();
+      },{veil:previous.backdrop});
+      if(!restore||document.activeElement!==document.body&&!dialog.contains(document.activeElement))return;
+      let target=opener?.isConnected&&opener!==document.body?opener:null;
+      if(!target&&kind){
+        const [key,action]={queue:['queue-edit','queue-add'],people:['person','person-add'],story:['story-tag','story-add']}[kind];
+        target=(id&&$('[data-'+key+'="'+CSS.escape(id)+'"]'))||$('[data-action="'+action+'"]');
+      }
+      target?.focus({preventScroll:true});
+    });
+    return true;
   }
-  function editItem(kind,id){const obj=state[kind].find(x=>x.id===id);if(!obj)return;const label={people:'人物',queue:'队列',story:'标签'}[kind];obj.fields||=[];modal(label,`${kind==='people'?`<button class="avatar modal-avatar" id="avatar-upload" aria-label="图片">${obj.image?`<img src="${esc(obj.image)}" alt="">`:icon('person')}</button>`:''}${kind==='story'?`<div class="calendar-date-field"><input id="item-date" type="date" min="0001-01-01" max="9999-12-31" aria-label="日期" value="${StoryCalendar.valid(obj.date)?esc(obj.date):''}">${obj.date&&!StoryCalendar.valid(obj.date)?`<small class="legacy-date">${esc(obj.date)}</small>`:''}</div>`:''}<input id="item-title" class="modal-title-input" placeholder="${kind==='story'?'标签':'名称'}" aria-label="${kind==='story'?'标签':'名称'}" value="${esc(obj.title||obj.name)}"><textarea id="item-body" class="modal-text" placeholder="文字" aria-label="文字">${esc(obj.body)}</textarea><div id="custom-fields" class="custom-fields"></div><div class="modal-inline-actions">${textButton('字段','field-add','plus')}${textButton('关联','item-links','link')}</div><div id="item-links">${chips(obj)}</div>`,button('删除','item-delete','trash')+textButton('完成','modal-close','check'));
-    $('.modal').dataset.recordId=id;
+  function protectStoryDraft(obj,series){
+    const dialog=$('.modal');
+    const initial=JSON.stringify(obj);
+    draftGuard=()=>{
+      if(!dialog.isConnected||(!obj.title&&!obj.body&&!obj.links?.length&&!obj.fields?.length&&JSON.stringify(obj)===initial))return false;
+      if(series&&JSON.stringify(obj)===initial)return false;
+      const footer=dialog.querySelector('.modal-footer');
+      if(!footer.querySelector('#story-discard')){
+        const bar=document.createElement('div');
+        bar.className='story-unsaved';
+        bar.innerHTML='<strong>尚未保存</strong><button class="button" id="story-discard">放弃更改</button><button class="button" id="story-continue">继续编辑</button>';
+        UI.resizeHeight(footer,()=>footer.prepend(bar));
+        bar.querySelector('#story-discard').onclick=()=>{draftGuard=null;closeModal();};
+        bar.querySelector('#story-continue').onclick=()=>{UI.resizeHeight(footer,()=>bar.remove());$('#item-title').focus({preventScroll:true});};
+        bar.querySelector('#story-continue').focus();
+      }
+      return true;
+    };
+  }
+  function editItem(kind,id,draft,series){
+    const story=kind==='story';
+    const obj=draft||(story?StoryCalendar.find(id):state[kind].find(x=>x.id===id));
+    if(!obj)return;
+    const occurrence=StoryCalendar.date;
+    const label=story?(obj.type==='holiday'?'节日':'事件'):{people:'人物',queue:'队列'}[kind];
+    const dirty=()=>{if(!draft)changed(story?'story/'+id:kind);};
+    modal(label,`${kind==='people'?`<button class="avatar modal-avatar" id="avatar-upload" aria-label="图片">${obj.image?`<img src="${esc(obj.image)}" alt="">`:icon('person')}</button>`:''}${story?StoryCalendar.editorFields(obj,!!series):''}<input id="item-title" class="modal-title-input" placeholder="${story?'标题':'名称'}" aria-label="${story?'标题':'名称'}" value="${esc(obj.title||obj.name)}"><textarea id="item-body" class="modal-text" placeholder="文字" aria-label="文字">${esc(obj.body)}</textarea><div id="custom-fields" class="custom-fields"></div><div class="modal-inline-actions">${textButton('字段','field-add','plus')}${textButton('关联','item-links','link')}</div><div id="item-links">${chips(obj)}</div>`,
+      draft?textButton('取消','modal-close')+textButton('保存','story-save','check'):
+        button('删除','item-delete','trash')+textButton('完成','modal-close','check'));
+    if(!draft)$('.modal').dataset.recordId=id;
     $('.modal').dataset.recordKind=kind;
-    $('.modal').addEventListener('input',e=>Presence.note(kind,id,e.target.id||'field'));
-    const redrawFields=()=>{$('#custom-fields').innerHTML=obj.fields.map((f,i)=>`<div class="custom-field"><input data-field-key="${i}" placeholder="字段" aria-label="字段" value="${esc(f.key)}"><textarea data-field-value="${i}" placeholder="文字" aria-label="文字">${esc(f.value)}</textarea><button class="icon-button" data-field-remove="${i}" aria-label="删除">${icon('close')}</button></div>`).join('')};redrawFields();
-    $('#item-title').oninput=e=>{obj[kind==='people'?'name':'title']=e.target.value;changed(kind)};$('#item-body').oninput=e=>{obj.body=e.target.value;changed(kind)};if(kind==='story')$('#item-date').onchange=e=>{const date=e.target.value;if(date&&!StoryCalendar.valid(date))return;obj.date=date;StoryCalendar.select(date);remember();$('.legacy-date')?.remove();changed(kind)};
+    if(!draft)$('.modal').addEventListener('input',e=>Presence.note(kind,id,e.target.id||'field'));
+    if(story){
+      StoryCalendar.bindEditor(obj,dirty,!!series,!!draft);
+      if(draft)protectStoryDraft(obj,series);
+    }
+    const redrawFields=()=>{$('#custom-fields').innerHTML=(obj.fields||[]).map((f,i)=>`<div class="custom-field"><input data-field-key="${i}" placeholder="字段" aria-label="字段" value="${esc(f.key)}"><textarea data-field-value="${i}" placeholder="文字" aria-label="文字">${esc(f.value)}</textarea><button class="icon-button" data-field-remove="${i}" aria-label="删除">${icon('close')}</button></div>`).join('')};redrawFields();
+    $('#item-title').oninput=e=>{obj[kind==='people'?'name':'title']=e.target.value;dirty();};
+    $('#item-body').oninput=e=>{obj.body=e.target.value;dirty();};
     if(kind==='people')$('#avatar-upload').onclick=async()=>{try{const f=await N.file('image/png,image/jpeg,image/webp,image/svg+xml');if(!f)return;obj.image=await N.imageData(f);changed(kind);$('#avatar-upload').innerHTML=`<img src="${esc(obj.image)}" alt="">`}catch(e){toast(e.message)}};
-    $('.modal').addEventListener('input',e=>{if(e.target.dataset.fieldKey!==undefined){obj.fields[+e.target.dataset.fieldKey].key=e.target.value;changed(kind)}if(e.target.dataset.fieldValue!==undefined){obj.fields[+e.target.dataset.fieldValue].value=e.target.value;changed(kind)}});
-    $('.modal').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;if(t.dataset.fieldRemove!==undefined){const index=+t.dataset.fieldRemove;obj.fields.splice(index,1);changed(kind);redrawFields();($('#custom-fields [data-field-key="'+Math.min(index,obj.fields.length-1)+'"]')||$('[data-action="field-add"]'))?.focus()}if(t.dataset.action==='field-add'){obj.fields.push({id:uid(),key:'',value:''});changed(kind);redrawFields();$('#custom-fields .custom-field:last-child input').focus()}if(t.dataset.action==='item-delete'){closeModal();remove(kind,id)}if(t.dataset.action==='item-links'){modalCleanup=null;linkPicker(obj,()=>editItem(kind,id))}});modalCleanup=()=>{if(kind!=='queue'||!updateQueueRecord(obj))render();};
+    $('.modal').addEventListener('input',e=>{if(e.target.dataset.fieldKey!==undefined){obj.fields[+e.target.dataset.fieldKey].key=e.target.value;dirty()}if(e.target.dataset.fieldValue!==undefined){obj.fields[+e.target.dataset.fieldValue].value=e.target.value;dirty()}});
+    $('.modal').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;if(t.dataset.fieldRemove!==undefined){const index=+t.dataset.fieldRemove;obj.fields.splice(index,1);dirty();UI.resizeHeight($('.modal-body'),redrawFields);($('#custom-fields [data-field-key="'+Math.min(index,obj.fields.length-1)+'"]')||$('[data-action="field-add"]'))?.focus()}if(t.dataset.action==='field-add'){(obj.fields??=[]).push({id:uid(),key:'',value:''});dirty();UI.resizeHeight($('.modal-body'),redrawFields);$('#custom-fields .custom-field:last-child input').focus()}if(t.dataset.action==='item-delete'){
+        modalCleanup=null;closeModal();
+        if(story)StoryCalendar.removeRecord(id,occurrence);else remove(kind,id);
+      }
+      if(t.dataset.action==='item-links'){modalCleanup=null;linkPicker(obj,()=>editItem(kind,id,draft,series),draft);}
+      if(t.dataset.action==='story-save'&&draft){
+        const guard=draftGuard;
+        draftGuard=null;
+        StoryCalendar.saveNew(obj,occurrence,series);
+        if(t.isConnected)draftGuard=guard;
+      }
+    });
+    if(!draft)modalCleanup=()=>{
+      if(story)StoryCalendar.finish(obj,occurrence);
+      else if(kind!=='queue'||!updateQueueRecord(obj))render();
+    };
   }
-  function addItem(kind){const obj={id:uid(),[kind==='people'?'name':'title']:'',body:'',fields:[],links:[]};const switchFilter=kind==='queue'&&ui.filter==='done';if(kind==='queue'){obj.done=false;if(switchFilter)ui.filter='pending';}if(kind==='story')obj.date=StoryCalendar.date;state[kind].push(obj);changed(kind);if(kind!=='queue'||switchFilter||!updateQueueRecord(obj,true))render();editItem(kind,obj.id)}
-  function linkPicker(obj,back){modal('关联',`<input class="modal-search" id="link-search" placeholder="搜索" aria-label="搜索"><div id="link-results"></div>`,textButton('完成','links-done','check'));obj.links||=[];const all=['chapters','people','queue','story','boards','maps'].flatMap(kind=>state[kind].filter(item=>item.id!==obj.id).map(item=>({kind,item})));const draw=()=>{$('#link-results').innerHTML=all.filter(({item})=>name(item).toLowerCase().includes($('#link-search').value.toLowerCase())).map(({kind,item})=>`<button class="list-option" data-pick-kind="${kind}" data-pick-id="${item.id}">${icon(kindIcon[kind])}<span>${esc(name(item))}</span>${obj.links.some(l=>l.id===item.id&&l.kind===kind)?icon('check','check-mark'):''}</button>`).join('')};draw();$('#link-search').oninput=draw;$('.modal').addEventListener('click',e=>{const t=e.target.closest('[data-pick-id]');if(t){const i=obj.links.findIndex(l=>l.id===t.dataset.pickId&&l.kind===t.dataset.pickKind);if(i>=0)obj.links.splice(i,1);else obj.links.push({kind:t.dataset.pickKind,id:t.dataset.pickId});changed();draw()}if(e.target.closest('[data-action="links-done"]')){closeModal();back?.()}})}
+  function addItem(kind,holiday=false){
+    if(kind==='story'){
+      const event=StoryCalendar.draft(holiday);
+      editItem(kind,event.id,event);
+      return;
+    }
+    const obj={id:uid(),[kind==='people'?'name':'title']:'',body:'',fields:[],links:[]};const switchFilter=kind==='queue'&&ui.filter==='done';if(kind==='queue'){obj.done=false;if(switchFilter)ui.filter='pending';}state[kind].push(obj);changed(kind);if(kind!=='queue'||switchFilter||!updateQueueRecord(obj,true))render();editItem(kind,obj.id)}
+  function linkPicker(obj,back,draft=false){
+    modal('关联','<input class="modal-search" id="link-search" placeholder="搜索" aria-label="搜索"><div id="link-results"></div>',
+      textButton('完成','links-done','check'));
+    const input=$('#link-search'),results=$('#link-results');
+    const all=['chapters','people','queue','story','boards','maps'].flatMap(kind=>
+      state[kind].filter(item=>item.id!==obj.id&&!(kind==='story'&&StoryCalendar.isCalendar(item))).map(item=>({kind,item})));
+    let page=0,filtered=all;
+    const draw=()=>{
+      const from=page*60;
+      results.innerHTML=filtered.slice(from,from+60).map(({kind,item})=>
+        '<button class="list-option" data-pick-kind="'+kind+'" data-pick-id="'+esc(item.id)+'">'+icon(kindIcon[kind])+
+        '<span>'+esc(name(item))+'</span>'+(obj.links?.some(l=>l.id===item.id&&l.kind===kind)?icon('check','check-mark'):'')+'</button>'
+      ).join('')+(filtered.length>60?'<div class="story-pages"><button data-part="-1" aria-label="上一页"'+(page?'':' disabled')+'>'+icon('left')+
+        '</button><span>'+(page+1)+' / '+Math.ceil(filtered.length/60)+'</span><button data-part="1" aria-label="下一页"'+
+        (from+60>=filtered.length?' disabled':'')+'>'+icon('chevron')+'</button></div>':'');
+    };
+    input.oninput=()=>{
+      page=0;
+      const term=input.value.toLowerCase();
+      filtered=term?all.filter(({item})=>name(item).toLowerCase().includes(term)):all;
+      draw();
+    };
+    draw();
+    if(draft)modalCleanup=()=>queueMicrotask(()=>{if(!releaseDialog)back?.();});
+    $('.modal').addEventListener('click',e=>{
+      const t=e.target.closest('button');if(!t)return;
+      if(t.dataset.part){
+        page+=Number(t.dataset.part);draw();$('.modal-body').scrollTop=0;
+      }else if(t.dataset.pickId){
+        obj.links||=[];
+        const i=obj.links.findIndex(l=>l.id===t.dataset.pickId&&l.kind===t.dataset.pickKind);
+        if(i>=0)obj.links.splice(i,1);
+        else obj.links.push({kind:t.dataset.pickKind,id:t.dataset.pickId});
+        if(!draft)changed();
+        draw();
+      }else if(t.dataset.action==='links-done'){
+        modalCleanup=null;closeModal();back?.();
+      }
+    });
+  }
   function remove(kind,id){const branch=kind==='chapters'?descendants(state.chapters,id):null;const items=state[kind].filter(x=>branch?branch.has(x.id):x.id===id);if(!items.length)return;if(kind==='chapters')snapshot(state.chapters.find(c=>c.id===id),true);state.trash.push({id:uid(),kind,items:structuredClone(items),at:Date.now()});const ids=new Set(items.map(x=>x.id));state[kind]=state[kind].filter(x=>!ids.has(x.id));if(kind==='chapters'&&ids.has(ui.chapter))ui.chapter=state.chapters[0]?.id;changed();if(kind==='chapters'&&Dock.mounted.includes('write')&&ui.view!=='write')renderPane('write');render();toast('已移除')}
   function showTrash(){modal('回收',state.trash.slice().reverse().map(t=>`<div class="list-option"><span>${esc(name(t.items[0]))}</span><small>${new Date(t.at).toLocaleDateString()}</small>${button('恢复','trash-restore','restore',`data-id="${t.id}"`)}</div>`).join('')||`<div class="empty">${icon('trash')}</div>`);$('.modal').addEventListener('click',e=>{const b=e.target.closest('[data-action="trash-restore"]');if(!b)return;const i=state.trash.findIndex(x=>x.id===b.dataset.id),t=state.trash[i];if(!t)return;const ids=new Set(state[t.kind].map(x=>x.id));const restored=t.items.filter(x=>!ids.has(x.id));if(t.kind==='chapters'){const valid=new Set([...ids,...restored.map(x=>x.id)]);restored.forEach(c=>{if(c.parentId&&!valid.has(c.parentId))c.parentId=null})}state[t.kind].push(...restored);state.trash.splice(i,1);changed();render();showTrash()})}
   function showHistory(){snapshot(activeChapter(),true);const c=activeChapter();const rows=state.versions.filter(v=>v.chapterId===c?.id).reverse();modal('历史',rows.map(v=>`<button class="list-option" data-version="${v.id}">${icon('history')}<span>${new Date(v.at).toLocaleString()}</span><small>${count(v.text)} 字</small></button>`).join('')||`<div class="empty">${icon('history')}</div>`);$('.modal').addEventListener('click',e=>{const b=e.target.closest('[data-version]');if(!b)return;const v=state.versions.find(x=>x.id===b.dataset.version);modal('历史',`<div>${esc(v.title)}</div><div class="version-text">${esc(v.text)}</div>`,textButton('返回','history')+textButton('恢复','version-restore','restore'));$('[data-action="version-restore"]').onclick=()=>{const c=state.chapters.find(x=>x.id===v.chapterId);if(!c)return;snapshot(c,true);c.text=v.text;c.title=v.title;changed('chapters');closeModal();go('write',c.id);renderPane('write');chapterTree();toast('已恢复')}})}
@@ -454,7 +651,10 @@ window.App = (()=>{
       ${slider('行距','line-height',1.5,2.6,.05,prefs.lineHeight||1.85)}
       <div class="settings-row"><span>导入</span><div class="import-actions">${textButton('正文','import-text','file')}${textButton('备份','import-backup','backup')}</div></div>
       <div class="settings-row"><span>文件</span>${textButton('打开','folder','folder')}</div>
-      <div class="settings-row release-row"><span>${Locale.platform} · ${Locale.version}</span><button type="button" class="button" id="check-updates">检查更新</button></div>
+      <div class="settings-row profile-path" hidden><span>配置目录</span><button type="button" class="button" id="settings-folder"></button></div>
+      <div class="settings-row image-cache" hidden><span>图片缓存</span><button type="button" class="button" id="clear-image-cache">清理</button></div>
+      <div class="settings-row agent-setting"><span>Agent</span><button type="button" class="button" id="agent-manage"></button></div>
+      <div class="settings-row release-row"><span>${Locale.platform} · ${Locale.displayVersion}</span><button type="button" class="button" id="check-updates">检查更新</button></div>
       <small role="status" id="update-status"></small>
     </div>`);
     $('#language-switch').onclick=()=>Locale.switchLanguage(true);
@@ -467,7 +667,7 @@ window.App = (()=>{
       for(const item of $('.appearance').children)item.setAttribute('aria-pressed',String(item===b));
       applyPrefs();changed('prefs');
     };
-    fillFonts();Archives.settings();Scaling.settings();
+    fillFonts();Archives.settings();Scaling.settings();Agent.settings();UserSettings.bind();Shelf.cacheSettings();
     Controls.mount($('.preferences'));
     $('#measure').oninput=e=>{
       state.prefs.measure=+e.target.value;
@@ -510,11 +710,12 @@ window.App = (()=>{
       };
       let index=0;
       function step(){
-        if(!field.isConnected)return;
+        if(!UI.live(field))return;
         const start=performance.now();
         const fragment=document.createDocumentFragment();
         while(index<records.length&&list.children.length+fragment.childElementCount<100){
           const {kind,item}=records[index++];
+          if(kind==='story'&&StoryCalendar.isCalendar(item))continue;
           const text=item.text||item.body||'';
           const offset=searchText(text);
           const hit=offset>=0||searchText(name(item))>=0||searchText(item.summary)>=0||
@@ -572,7 +773,7 @@ window.App = (()=>{
     'chapter-add':()=>addChapter(),'chapter-child':()=>addChapter(ui.chapter||null),'chapter-group':()=>Structure.group(ui.chapter),
     'chapter-indent':()=>Structure.change(ui.chapter,'in'),'chapter-outdent':()=>Structure.change(ui.chapter,'out'),
     'tree-toggle':b=>{ui.collapsed.has(b.dataset.id)?ui.collapsed.delete(b.dataset.id):ui.collapsed.add(b.dataset.id);chapterTree()},'open-chapter':b=>browse('write',b.dataset.id),'delete-chapter':b=>remove('chapters',b.dataset.id),
-    'person-add':()=>addItem('people'),'queue-add':()=>addItem('queue'),'story-add':()=>addItem('story'),'delete-queue':b=>remove('queue',b.dataset.id),'delete-story':b=>remove('story',b.dataset.id),
+    'person-add':()=>addItem('people'),'queue-add':()=>addItem('queue'),'story-add':()=>addItem('story'),'story-holiday':()=>addItem('story',true),'delete-queue':b=>remove('queue',b.dataset.id),'delete-story':b=>StoryCalendar.removeRecord(b.dataset.id,b.dataset.occurrence),
     'sidebar':()=>{$('#app').classList.toggle('collapsed');setTimeout(resizeWriting,320)},'focus':()=>{
       $('#app').classList.toggle('focus');
       Dock.maximize('write',$('#app').classList.contains('focus'));
@@ -618,7 +819,7 @@ window.App = (()=>{
         if(wasFocused)(next?.querySelector('.queue-check')||$('.queue-filters .active'))?.focus({preventScroll:true});
       }
     }
-    if(d.queueFilter)filterQueue(d.queueFilter);if(d.calendar){ui.calendar=d.calendar;renderCalendar();remember()}if(d.metric){ui.metric=d.metric;renderCalendar()}if(d.day){ui.date=d.day;$('#heat-tip').hidden=true;renderCalendar()}if(d.refId){closeModal();if(d.refKind==='chapters')browse('write',d.refId);else jump(d.refKind,d.refId)}
+    if(d.queueFilter)filterQueue(d.queueFilter);if(d.calendar){ui.calendar=d.calendar;renderCalendar();remember()}if(d.metric){ui.metric=d.metric;renderCalendar()}if(d.day){ui.date=d.day;$('#heat-tip').hidden=true;renderCalendar()}if(d.refId){if(!closeModal())return;if(d.refKind==='chapters')browse('write',d.refId);else jump(d.refKind,d.refId)}
   });
     document.addEventListener('input',e=>{const d=e.target.dataset;if(d.titleId){Presence.note('chapters',d.titleId,'title');state.chapters.find(c=>c.id===d.titleId).title=e.target.value;changed('chapters');chapterTree();if(d.titleId===ui.chapter&&$('#chapter-title'))$('#chapter-title').value=e.target.value}if(d.summaryId){Presence.note('chapters',d.summaryId,'summary');state.chapters.find(c=>c.id===d.summaryId).summary=e.target.value;changed('chapters')}});
     document.addEventListener('focusin',e=>{const row=e.target.closest('[data-outline]');if(row){if(ui.chapter!==row.dataset.outline){snapshot();ui.chapter=row.dataset.outline;if(Dock.mounted.includes('write'))renderPane('write')}document.querySelectorAll('.outline-row').forEach(x=>x.classList.toggle('active',x===row));chapterTree()}});
@@ -674,7 +875,7 @@ window.App = (()=>{
     $('#focus-return').title='Esc';
     $('#workspace-tools').setAttribute('aria-label','布局');
     $('#focus-return').onclick=()=>actions.focus();
-    $('#opening-write').onclick=()=>{dismissOpening();go('write');Writer.focus();};
+    $('#opening-write').onclick=()=>{dismissOpening();go('write');Writer.focus();UI.enterPane($('[data-pane=write]'));};
     $('#opening-import').onclick=()=>{dismissOpening();importText();};
     document.addEventListener('pointerdown',e=>{
       if(!$('#opening').hidden&&!e.target.closest('#opening,.window-controls'))dismissOpening();
@@ -686,12 +887,12 @@ window.App = (()=>{
       if($('#opening').hidden||e.ctrlKey||e.altKey||e.metaKey)return;
       if((e.key==='Enter'||e.key===' ')&&e.target.closest?.('#opening button'))return;
       if(e.key==='Enter'||e.key==='Escape'||e.key.length===1){
-        dismissOpening();Writer.focus();if(e.key==='Enter')e.preventDefault();
+        dismissOpening();Writer.focus();if(e.key==='Enter'){e.preventDefault();UI.enterPane($('[data-pane=write]'));}
       }
     },true);
     $('#work-title').oninput=e=>{Presence.note('title',state.id);state.title=e.target.value;changed('title')};
     window.addEventListener('blur',()=>{tick();writingAt=0;flush().catch(()=>{})});document.addEventListener('visibilitychange',()=>{if(document.hidden){tick();writingAt=0;flush().catch(()=>{})}});
-    window.desktop?.onClose(async()=>{try{tick();snapshot(activeChapter(),true);Writer.rememberPosition();await Collaboration.shutdown();await flush();desktop.closed()}catch{modal('保存',`<p class="error-message">保存失败，请先备份作品。</p>`,textButton('备份','backup','backup')+textButton('重试','retry-close','restore'));$('[data-action="retry-close"]').onclick=()=>desktop.window('close')}});
+    window.desktop?.onClose(async()=>{try{tick();snapshot(activeChapter(),true);Writer.rememberPosition();await Collaboration.shutdown();await flush();await Agent.flush();await UserSettings.flush();desktop.closed()}catch{modal('保存',`<p class="error-message">保存失败，请先备份作品。</p>`,textButton('备份','backup','backup')+textButton('重试','retry-close','restore'));$('[data-action="retry-close"]').onclick=()=>desktop.window('close')}});
   }
   function dismissOpening(){
     const opening=$('#opening');
@@ -743,6 +944,9 @@ window.App = (()=>{
     else renderPane(id);
     content.scrollTop=y;content.scrollLeft=x;
   }
+  function refreshChapterContext(){
+    if(ui.context&&activeChapter()&&$('.context-panel'))$('.context-panel').outerHTML=contextHTML(activeChapter(),true);
+  }
   function updateRecordDialog(kinds){
     const modal=$('.modal[data-record-id]');if(!modal)return;
     const {recordId:id,recordKind:kind}=modal.dataset;if(!kinds.has(kind))return;
@@ -750,13 +954,14 @@ window.App = (()=>{
     if(!record){closeModal();toast('条目已移除');return;}
     syncInput($('#item-title'),record.title??record.name??'');
     syncInput($('#item-body'),record.body||'');
-    if(kind==='story'&&StoryCalendar.valid(record.date))syncInput($('#item-date'),record.date);
+    if(kind==='story')StoryCalendar.refreshEditor(record);
     for(const [i,field] of (record.fields||[]).entries()){
       syncInput($('[data-field-key="'+i+'"]'),field.key);
       syncInput($('[data-field-value="'+i+'"]'),field.value);
     }
   }
   function applyShared(next,kinds,updates){
+    if(kinds.has('story'))StoryCalendar.invalidate();
     const oldChapter=activeChapter();
     const keepSelection=(key,id)=>next[key].some(row=>row.id===id)?id:next[key][0]?.id;
     for(const kind of kinds){
@@ -788,15 +993,18 @@ window.App = (()=>{
         if(activeChapter()!==oldChapter)renderPane('write');
         else {
           syncInput($('#chapter-title'),activeChapter()?.title||'');
-          if(ui.context&&activeChapter()&&$('.context-panel'))$('.context-panel').outerHTML=contextHTML(activeChapter());
+          refreshChapterContext();
         }
       }else if(id==='graph'&&kinds.has('boards'))Graph.receive();
-      else if(kinds.has(views[id])||(id==='calendar'&&kinds.has('stats')))refreshPane(id);
+      else if(kinds.has(views[id])||(id==='calendar'&&ui.calendar==='record'&&kinds.has('stats')))refreshPane(id);
     }
     if(kinds.has('chapters'))chapterTree();
     status();
     for(const kind of kinds)changed(kind);
   }
-  return {init,chapterTree,addChapter,importBackup,applyShared,syncInput,refreshMatches,get busy(){return composing.has(document.activeElement)||Writer.composing||Graph.busy||!!ui.drag;},get state(){return state},ui,changed,flush,status,render,renderPane,activateView,unmount,beforeViewChange,resizeWriting,tools,view,toast,modal,closeModal,linkPicker,chips,references,remove,go,browse,jump,exportFile,remember,actions};
+  return {init,detailModal,snapshot,applyPrefs,refreshChapterContext,refreshPane,chapterTree,addChapter,importBackup,applyShared,syncInput,refreshMatches,get busy(){return composing.has(document.activeElement)||Writer.composing||Graph.busy||!!ui.drag;},get state(){return state},ui,changed,flush,status,render,renderPane,activateView,unmount,beforeViewChange,resizeWriting,tools,view,toast,modal,closeModal,linkPicker,chips,references,remove,go,browse,jump,exportFile,remember,actions};
 })();
-window.addEventListener('DOMContentLoaded',async()=>{await App.init();Locale.ready();});
+window.addEventListener('DOMContentLoaded',async()=>{
+  try{if(!await UserSettings.restore())return;}catch{}
+  await App.init();Locale.ready();UserSettings.ready();if(App.state)Agent.init().catch(()=>{});
+});

@@ -1,3 +1,4 @@
+import {avatarTools,mountAvatar} from './avatar-crop.js';
 import { EditorView } from '@codemirror/view';
 import { editMarks, refreshMarks } from './edit-marks.js';
 
@@ -29,11 +30,12 @@ const names = {
 const profileKey = 'quinternion-profile';
 const allowed = /^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/]+={0,2}$/;
 let self;
-try {
-  self = JSON.parse(localStorage.getItem(profileKey));
-} catch {}
-if (!self?.name) self = { name: localStorage.getItem('team-name') || '作者', avatar: '' };
-self.color = validColor(self.color) ? self.color.toLowerCase() : '';
+function readProfile(){
+  try{self=JSON.parse(localStorage.getItem(profileKey));}catch{self=null;}
+  if(!self?.name)self={name:localStorage.getItem('team-name')||'作者',avatar:''};
+  self.color=validColor(self.color)?self.color.toLowerCase():'';
+}
+readProfile();
 let session,
   post,
   cursor = '',
@@ -286,6 +288,66 @@ function renderMembers() {
     row.append(face);
   }
 }
+// Agent edits use a distinct peer identity. The host still commits through
+// the normal revision queue, and sends only the same public cursor metadata.
+let assistant,assistantBody,assistantTimer,agentPosting=Promise.resolve();
+function reportAgent(actor,data){
+  const route=post,owner=session;
+  if(!route||!owner)return;
+  // Registration, revision acknowledgements and leave must reach the roster in order.
+  agentPosting=agentPosting.then(async()=>{
+    if(owner!==session&&!data.leave)return;
+    try{
+      const r=await route({device:actor.id,...data});
+      if(r?.needProfile&&!data.leave&&session===owner&&assistant?.id===actor.id)
+        await route({device:actor.id,...data,profile:onlineCard(actor,actor.id)});
+    }catch{
+      if(owner!==session||data.leave||assistant?.id!==actor.id)return;
+      members.delete(actor.id);assistant=assistantBody=null;
+      renderMembers();App.toast('Agent 未能加入成员列表');
+    }
+  });
+}
+function leaveAgent(){
+  clearTimeout(assistantTimer);
+  if(!assistant)return;
+  const device=assistant.id;
+  assistant=assistantBody=null;
+  members.delete(device);
+  if(session)reportAgent({id:device},{leave:true});
+  renderMembers();
+}
+function updateAgent(card){
+  if(!assistant||assistant.id!==card.id||
+    (assistant.name===card.name&&assistant.avatar===card.avatar&&assistant.preferred===card.color))return;
+  Object.assign(assistant,card,{preferred:card.color,tag:card.id+card.name});
+  resolveColors();
+  renderMembers();
+  if(!session)return;
+  const spot=assistant.editing;
+  const revisions=assistantBody?.revisions||[];
+  const editing=spot?.kind==='chapters'&&!spot.part
+    ? {...spot,part:'text'+revisions.map(n=>'_'+n.toString(36)).join('')} : spot;
+  reportAgent(assistant,{profile:onlineCard(card,card.id),editing});
+}
+function agentNote(card,spot){
+  if(assistant&&assistant.id!==card.id)leaveAgent();
+  const known=assistant&&assistant.name===card.name&&assistant.avatar===card.avatar&&assistant.preferred===card.color;
+  const actor={...card,tag:known?assistant.tag:card.id+card.name,preferred:card.color,card:{modern:true},
+    editing:spot,end:Date.now()+editLifetime};
+  assistant=actor;
+  members.set(actor.id,actor);
+  resolveColors();renderMembers();
+  clearTimeout(assistantTimer);assistantTimer=setTimeout(leaveAgent,editLifetime+800);
+  if(!session)return;
+  if(spot?.kind==='chapters'&&!spot.part){
+    assistantBody={agent:actor.id,spot,at:Date.now(),revisions:assistantBody?.spot.id===spot.id?assistantBody.revisions:[]};
+  }
+  const profile=known?undefined:onlineCard(card,actor.id);
+  const body=spot?.kind==='chapters'&&!spot.part;
+  const part=body?'text'+assistantBody.revisions.map(n=>'_'+n.toString(36)).join(''):spot.part;
+  reportAgent(actor,{profile,editing:{...spot,part}});
+}
 function receive(roster) {
   if (!session || !roster) return;
   cursor = roster.cursor;
@@ -304,6 +366,7 @@ function receive(roster) {
   const next = new Map();
   let colorsChanged = false;
   for (const m of roster.members) {
+    if(m.id===assistant?.id){assistant.tag=m.tag;continue;}
     if (m.id === session.device) continue;
     const old = members.get(m.id);
     const card = old && old.tag === m.tag ? old.card : readCard(m.avatar);
@@ -323,6 +386,7 @@ function receive(roster) {
       end: Date.now() + (m.editing?.ttl || 0),
     });
   }
+  if(assistant)next.set(assistant.id,assistant);
   if (members.size !== next.size) colorsChanged = true;
   members = next;
   if (colorsChanged) resolveColors();
@@ -415,16 +479,31 @@ let lastBody = null;
 let confirmed = [];
 // The existing transient chapter position carries up to five acknowledged
 // revisions. Never attach authors, colors or UI metadata to book changes.
-function acknowledge(revision, changes) {
-  if (!session || !lastBody || Date.now() - lastBody.at > 6000) return;
-  const key = 'chapters/' + lastBody.spot.id;
-  if (!changes.some((op) => op.key === key && typeof op.insert === 'string' && (op.from !== op.to || op.insert))) return;
-  if ([...members.values()].some((m) => !m.card.modern)) return;
-  confirmed = [...confirmed.slice(-4), revision];
-  editing = { ...lastBody.spot };
-  schedule();
+function authorForFlight(changes){
+  const owner=assistantBody||lastBody;
+  if(!owner||Date.now()-owner.at>editLifetime)return null;
+  const key='chapters/'+owner.spot.id;
+  return changes.some(op=>op.key===key&&typeof op.insert==='string'&&(op.from!==op.to||op.insert))?owner:null;
+}
+function acknowledge(revision,changes,owner=authorForFlight(changes)){
+  if(!session||!owner||Date.now()-owner.at>editLifetime)return;
+  if(owner.agent){
+    if(assistant?.id!==owner.agent)return;
+    owner.revisions.push(revision);
+    if(owner.revisions.length>5)owner.revisions.shift();
+    const part='text'+owner.revisions.map(n=>'_'+n.toString(36)).join('');
+    reportAgent(assistant,{editing:{...owner.spot,part}});
+    return;
+  }
+  if([...members.values()].some(m=>!m.card.modern))return;
+  confirmed=[...confirmed.slice(-4),revision];
+  if(!lastBody||lastBody.spot.id===owner.spot.id){
+    editing={...(lastBody?.spot||owner.spot)};
+    schedule();
+  }
 }
 function note(kind, id, part = '', from = 0, to = 0) {
+  if(kind==='chapters'&&!part)assistantBody=null;
   if (!session || !id) return;
   if (kind === 'chapters' && !part && to > from) {
     if (streak?.id === id && streak.to === from && Date.now() - streak.at < 1100)
@@ -441,6 +520,7 @@ function note(kind, id, part = '', from = 0, to = 0) {
   schedule();
 }
 function stop() {
+  leaveAgent();
   clearTimeout(pending);
   clearTimeout(expiry);
   pending = null;
@@ -525,6 +605,9 @@ function place(host, peers, findTarget) {
     }
 }
 export const Presence = {
+  readProfile,
+  agentNote,leaveAgent,updateAgent,authorForFlight,
+  editAgent:(person,save)=>profileDialog({person,save}),
   place,
   init,
   start,
@@ -554,30 +637,27 @@ export const Presence = {
   },
 };
 
-function profileDialog() {
-  App.modal(
-    '个人资料',
-    '<div id="profile-form"><div class="profile-preview"></div><label>昵称<input id="profile-name" maxlength="24" autocomplete="off"></label><div class="color-row"><span>颜色</span><div id="author-colors" role="group" aria-label="颜色"></div></div><div class="profile-tools"><button class="button" id="profile-upload">上传</button><button class="button" id="profile-clear">移除</button><input id="profile-file" hidden type="file" accept="image/png,image/jpeg,image/webp,image/gif"></div><div id="crop-area" hidden><canvas id="crop-image" width="640" height="480" aria-label="框选" tabindex="0"></canvas><div class="crop-range"><span>缩放</span><input aria-label="缩放" type="range" id="crop-scale" min="1" max="6" step=".01" value="1"><button id="crop-reset" class="button">复位</button></div></div><output role="status"></output></div>',
+function profileDialog(options) {
+  const agent=options?.person,person=agent||self;
+  const present=agent?App.detailModal:App.modal;
+  const nickname='<label>昵称<input id="profile-name" maxlength="'+(agent?16:24)+'" autocomplete="off"></label>';
+  const identity=agent?'<div class="profile-identity">'+nickname+
+    '<label>ID<input id="agent-profile-id" maxlength="16" autocomplete="off" spellcheck="false"></label></div>':nickname;
+  present(
+    agent?'Agent 资料':'个人资料',
+    '<div id="profile-form"><div class="profile-preview"></div>'+identity+'<div class="color-row"><span>颜色</span><div id="author-colors" role="group" aria-label="颜色"></div></div>'+avatarTools+'<output role="status"></output></div>',
     '<button class="button" data-action="modal-close">取消</button><button class="button primary" id="profile-save">保存</button>'
   );
   const $ = (id) => document.getElementById(id),
     form = $('profile-form'),
     name = $('profile-name'),
-    file = $('profile-file'),
-    canvas = $('crop-image'),
-    scale = $('crop-scale'),
     preview = form.querySelector('.profile-preview'),
     status = form.querySelector('output');
-  const ctx = canvas.getContext('2d');
-  let photo = self.avatar,
-    source = null,
-    rect,
-    box,
-    drag,
-    round = 0;
-  name.value = self.name;
+  name.value = person.name;
+  const handle=$('agent-profile-id');
+  if(handle)handle.value=person.handle;
   const choices = $('author-colors');
-  let chosen = self.color;
+  let chosen = person.color||'';
   const custom = document.createElement('input');
   custom.type = 'color';
   custom.id = 'custom-author-color';
@@ -585,11 +665,12 @@ function profileDialog() {
   custom.setAttribute('aria-label', '自选');
   const labels = ['蓝', '青', '紫红', '橙', '紫', '绿', '红', '海蓝'];
   const occupied = (value) =>
-    [...members.values()].find((peer) => value && peer.fixed && peer.color === value);
+    (agent&&value&&self.color===value?self:null)||
+    [...members.values()].find((peer) => peer.id!==agent?.id && value && peer.fixed && peer.color === value);
   const show = () => {
-    const shade = chosen || color('local');
+    const shade = chosen || (agent?defaultColor(agent.id):color('local'));
     preview.style.setProperty('--person', shade);
-    if (!source) preview.replaceChildren(avatar({ name: name.value, avatar: photo, color: shade }));
+    if (!cropper.cropped) preview.replaceChildren(avatar({ name: name.value, avatar: cropper.current, color: shade }));
     custom.value = shade;
     for (const btn of choices.querySelectorAll('button')) {
       btn.setAttribute('aria-pressed', String(btn.dataset.color === chosen));
@@ -625,176 +706,19 @@ function profileDialog() {
   };
   choices.append(custom);
   Controls.mount(choices);
-  name.oninput = () => {
-    if (!source) show();
-  };
+  const cropper=mountAvatar({form,preview,status,initial:person.avatar,renderDefault:show});
+  name.oninput = show;
   show();
-  const clamp = N.clamp;
-  function thumb(size) {
-    const target = document.createElement('canvas');
-    target.width = target.height = size;
-    target
-      .getContext('2d')
-      .drawImage(
-        source,
-        (box.x - rect.x) / rect.k,
-        (box.y - rect.y) / rect.k,
-        box.size / rect.k,
-        box.size / rect.k,
-        0,
-        0,
-        size,
-        size
-      );
-    return target;
-  }
-  function draw() {
-    const { x, y, size } = box;
-    ctx.clearRect(0, 0, 640, 480);
-    ctx.drawImage(source, rect.x, rect.y, rect.w, rect.h);
-    ctx.fillStyle = 'rgba(10,18,36,.62)';
-    ctx.fillRect(0, 0, 640, 480);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, y, size, size);
-    ctx.clip();
-    ctx.drawImage(source, rect.x, rect.y, rect.w, rect.h);
-    ctx.restore();
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(x, y, size, size);
-    ctx.strokeStyle = 'rgba(255,255,255,.65)';
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = 'white';
-    for (const a of [x, x + size]) for (const b of [y, y + size]) ctx.fillRect(a - 7, b - 7, 14, 14);
-    scale.value = Math.min(rect.w, rect.h) / size;
-    Controls.sync(scale);
-    preview.replaceChildren(thumb(112));
-  }
-  function update(x, y, size) {
-    const max = Math.min(rect.w, rect.h);
-    size = clamp(size, max / 6, max);
-    box = {
-      x: clamp(x, rect.x, rect.x + rect.w - size),
-      y: clamp(y, rect.y, rect.y + rect.h - size),
-      size,
-    };
-    draw();
-  }
-  function reset() {
-    const k = Math.min(640 / source.width, 480 / source.height);
-    const w = source.width * k,
-      h = source.height * k;
-    rect = { x: (640 - w) / 2, y: (480 - h) / 2, w, h, k };
-    const size = Math.min(w, h) * 0.84;
-    update((640 - size) / 2, (480 - size) / 2, size);
-  }
-  const point = (e) => {
-    const r = canvas.getBoundingClientRect();
-    return { x: ((e.clientX - r.x) * 640) / r.width, y: ((e.clientY - r.y) * 480) / r.height };
-  };
-  canvas.onpointerdown = (e) => {
-    if (!source) return;
-    e.preventDefault();
-    canvas.setPointerCapture(e.pointerId);
-    const { x, y } = point(e);
-    const right = x > box.x + box.size / 2,
-      bottom = y > box.y + box.size / 2;
-    const corner =
-      Math.abs(x - box.x - (right ? box.size : 0)) < 23 &&
-      Math.abs(y - box.y - (bottom ? box.size : 0)) < 23;
-    const inside = x >= box.x && y >= box.y && x <= box.x + box.size && y <= box.y + box.size;
-    drag = { x, y, box, corner, inside, right, bottom };
-  };
-  canvas.onpointermove = (e) => {
-    if (!drag) return;
-    const { x, y } = point(e),
-      { box: b, right, bottom } = drag;
-    const dx = x - drag.x,
-      dy = y - drag.y;
-    if (drag.corner) {
-      const size = b.size + ((right ? dx : -dx) + (bottom ? dy : -dy)) / 2;
-      update(b.x + (right ? 0 : b.size - size), b.y + (bottom ? 0 : b.size - size), size);
-    } else if (drag.inside) update(b.x + dx, b.y + dy, b.size);
-    else {
-      const size = Math.max(Math.abs(dx), Math.abs(dy));
-      update(drag.x - (dx < 0 ? size : 0), drag.y - (dy < 0 ? size : 0), size);
-    }
-  };
-  canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = () => (drag = null);
-  canvas.onkeydown = (e) => {
-    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-    if (!dir) return;
-    e.preventDefault();
-    update(box.x + dir[0] * 3, box.y + dir[1] * 3, box.size);
-  };
-  scale.oninput = () => {
-    const size = Math.min(rect.w, rect.h) / Number(scale.value);
-    update(box.x + (box.size - size) / 2, box.y + (box.size - size) / 2, size);
-  };
-  canvas.onwheel = (e) => {
-    e.preventDefault();
-    scale.value = Number(scale.value) * (e.deltaY < 0 ? 1.09 : 0.92);
-    scale.oninput();
-  };
-  $('crop-reset').onclick = reset;
-  $('profile-upload').onclick = () => file.click();
-  $('profile-clear').onclick = () => {
-    round++;
-    source?.close();
-    source = null;
-    photo = '';
-    $('crop-area').hidden = true;
-    status.textContent = '';
-    show();
-  };
-  async function load(f) {
-    if (!f) return;
-    const ticket = ++round;
-    try {
-      if (
-        !['image/jpeg', 'image/webp', 'image/png', 'image/gif'].includes(f.type) ||
-        f.size > 16 * 1024 * 1024
-      )
-        throw Error('请选择 16 MB 内的图片');
-      const image = await createImageBitmap(f);
-      if (!form.isConnected || ticket !== round) {
-        image.close();
-        return;
-      }
-      source?.close();
-      source = image;
-      status.textContent = '';
-      $('crop-area').hidden = false;
-      reset();
-    } catch (e) {
-      if (form.isConnected) status.textContent = e.name === 'Error' ? e.message : '图片读取失败';
-    }
-  }
-  file.onchange = () => {
-    load(file.files[0]);
-    file.value = '';
-  };
-  form.ondragover = (e) => e.preventDefault();
-  form.ondrop = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    load(e.dataTransfer.files[0]);
-  };
-  form.onpaste = (e) => {
-    if (e.clipboardData.files.length) {
-      e.preventDefault();
-      load(e.clipboardData.files[0]);
-    }
-  };
   $('profile-save').onclick = () => {
+    if(cropper.busy)return;
     if (!name.value.trim()) {
       status.textContent = '请输入昵称';
       name.focus();
       return;
+    }
+    if(handle&&!/^[a-zA-Z0-9_]{1,16}$/.test(handle.value.trim())){
+      status.textContent='ID 仅限英文字母、数字和下划线';
+      handle.focus();return;
     }
     if (occupied(chosen)) {
       status.textContent = '颜色已占用，请换一种';
@@ -803,10 +727,16 @@ function profileDialog() {
     const next = {
       color: chosen,
       name: name.value.trim(),
-      avatar: source ? thumb(96).toDataURL('image/webp', 0.84) : photo,
+      avatar: cropper.value(),
     };
     try {
+      if(agent){
+        options.save({...next,handle:handle.value.trim()});
+        App.closeModal();
+        return;
+      }
       localStorage.setItem(profileKey, JSON.stringify(next));
+      window.UserSettings?.changed(false,true);
     } catch {
       status.textContent = '保存失败';
       return;
@@ -818,12 +748,4 @@ function profileDialog() {
     renderMembers();
     App.closeModal();
   };
-  const observer = new MutationObserver(() => {
-    if (!form.isConnected) {
-      observer.disconnect();
-      source?.close();
-      source = null;
-    }
-  });
-  observer.observe($('modal-root'), { childList: true, subtree: true });
 }

@@ -35,8 +35,10 @@ window.Locale=(()=>{
       Writer.rememberPosition();
       App.remember();
       await App.flush();
+      await window.Agent?.flush();
       if(reopen)sessionStorage.setItem('qi-show-settings','1');
       localStorage.setItem(preferred,en?'zh-CN':'en');
+      await window.UserSettings?.changed(false,true);
       location.reload();
     }catch(e){changing=false;App.toast(message(e));}
   }
@@ -74,7 +76,7 @@ window.Locale=(()=>{
     try{
       status.textContent=en?'Checking '+Locale.platform+'…':'正在检查 '+Locale.platform+' 版本…';
       const reply=await check(invoke);
-      if(!status.isConnected)return;
+      if(!UI.live(status))return;
       if(!reply)throw Error(en?'Unable to check for updates.':'检查更新失败');
       if(reply==='current'||reply==='unpublished'){
         status.textContent=reply==='unpublished'?(en?'No release published yet.':'暂无发布版本'):(en?'Up to date.':'已是最新版');
@@ -88,7 +90,7 @@ window.Locale=(()=>{
       const notes=releases.filter(r=>number(r.version)>number(Locale.version)&&number(r.version)<=number(version))
         .sort((a,b)=>number(b.version)-number(a.version));
       if(!notes.some(r=>r.version===version))throw Error(en?'Missing release notes':'更新日志不完整');
-      App.modal(Locale.platform+' '+Locale.version+' → '+version,
+      App.modal(Locale.platform+' '+Locale.displayVersion+' → '+version+(notes[0]?.stage==='Beta'?' Beta':''),
         '<div id="update-notes"></div><p role="status" id="install-status"></p>',
         N.textButton(en?'Later':'稍后','modal-close')+'<button class="button primary" id="install-update">'+
         (window.QuinternionAndroid?(en?'Download and install':'下载并安装'):(en?'Update and restart':'更新并重启'))+'</button>');
@@ -98,7 +100,7 @@ window.Locale=(()=>{
       list.append(detail);
       for(const row of notes){
         const title=document.createElement('strong'),body=document.createElement('p');
-        title.textContent='v'+row.version;
+        title.textContent='v'+row.version+(row.stage==='Beta'?' Beta':'');
         body.textContent=row[en?'en':'zh-CN']||row.en;
         list.append(title,body);
       }
@@ -117,10 +119,10 @@ window.Locale=(()=>{
       status.textContent=(en?'Downloading ':'正在下载 ')+version+'…';
       cached=null;
       await invoke('update_download',{});
-      if(!status.isConnected)return;
+      if(!UI.live(status))return;
       // A failed local save must not close the app or launch the installer.
       await App.flush();
-      if(!status.isConnected)return;
+      if(!UI.live(status))return;
       Writer.rememberPosition();
       App.remember();
       status.textContent=en?'Installing…':'正在安装…';
@@ -129,8 +131,8 @@ window.Locale=(()=>{
     }catch(e){
       const text=message(e);
       status.textContent=text|| (en?'Update failed.':'更新失败');
-      if(!status.isConnected)App.toast(status.textContent);
+      if(!UI.live(status))App.toast(status.textContent);
     } finally {button.disabled=false;}
   }
-  return {en,initial,preview,platform:'__PLATFORM__',version:'__VERSION__',message,ready,switchLanguage,update};
+  return {en,initial,preview,platform:'__PLATFORM__',version:'__VERSION__',displayVersion:'__DISPLAY_VERSION__',message,ready,switchLanguage,update};
 })();

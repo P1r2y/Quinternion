@@ -1,5 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod cloud;
+mod agent;
+mod agent_settings;
+mod agent_files;
+mod image_cache;
 mod lan;
 mod archives;
 #[cfg(feature="input-ui")]
@@ -192,6 +196,7 @@ fn main() {
         .manage(core)
         .manage(updates::Updates::default())
         .manage(cloud::Cloud::new())
+        .manage(agent::Jobs::default())
         .manage(lan::Lan::default())
         .invoke_handler(tauri::generate_handler![
             updates::update_check,
@@ -199,6 +204,13 @@ fn main() {
             updates::update_install,
             fonts::system_fonts,
             lan::lan,
+            agent::agent_seal,
+            agent_settings::agent_settings,
+            image_cache::image_cache,
+            agent_files::agent_files,
+            agent::agent_request,
+            agent::agent_cancel,
+            agent::agent_link,
             cloud::cloud_seal,
             cloud::cloud_request,
             work_load,

@@ -73,14 +73,19 @@ function wrap(left,right) {
   } else put(t,left+selected+right,[left.length,left.length+selected.length]);
   return true;
 }
+let leaving;
 function close(){
   clearTimeout(timer);ticket++;
-  if(panel){forgetPictures(panel);panel.remove();}
+  if(panel){
+    const last=leaving=panel;
+    UI.closeSurface(last,()=>{forgetPictures(last);last.remove();if(leaving===last)leaving=null;});
+  }
   targets.delete(draft);
   panel=draft=null;
 }
 function assistant(mode='Markdown'){
   if(panel){close();return;}
+  if(leaving){UI.stopSurface(leaving);forgetPictures(leaving);leaving.remove();leaving=null;}
   draft=capture();
   const target=draft;
   let raw=target.view.state.sliceDoc(target.from,target.to);
@@ -116,8 +121,6 @@ function assistant(mode='Markdown'){
         const html=await fragment(value());
         if(id===ticket&&el.isConnected){
           paint(output,html);
-          if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
-            output.animate([{opacity:.62},{opacity:1}],{duration:100,easing:'ease-out'});
         }
       }catch{if(id===ticket)output.textContent='无法预览';}
     },105);
@@ -144,7 +147,10 @@ function assistant(mode='Markdown'){
     }
     update();
   }
-  el.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{switchTo(b.dataset.lang);input.focus({preventScroll:true})});
+  el.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{
+    if(mode!==b.dataset.lang)UI.resizeHeight(el,()=>switchTo(b.dataset.lang));
+    input.focus({preventScroll:true});
+  });
   $('header button.icon-button').onclick=()=>{close();if(!Preview.shown)Writer.focus();};
   input.oninput=block.onchange=update;
   $('#snippet-add').onclick=()=>{
@@ -165,6 +171,7 @@ function assistant(mode='Markdown'){
   const bar=$('header');
   bar.onpointerdown=e=>{
     if(e.target.closest('button'))return;
+    UI.stopSurface(el);
     const r=el.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
     bar.setPointerCapture(e.pointerId);
     bar.onpointermove=event=>{
@@ -175,7 +182,7 @@ function assistant(mode='Markdown'){
     };
     bar.onlostpointercapture=()=>{bar.onpointermove=null;};
   };
-  switchTo(mode);input.focus();input.select();
+  switchTo(mode);UI.openSurface(el);input.focus();input.select();
 }
 function showGallery(){App.browse('images');}
 async function file(file,at){
@@ -210,7 +217,7 @@ function controls(){
     icon('map','缩略图','overview')+icon('more','更多','more');
 }
 document.addEventListener('keydown',e=>{
-  if(panel && e.key==='Escape'&&!e.isComposing){e.stopImmediatePropagation();e.preventDefault();close();Writer.focus();}
+  if(panel && e.key==='Escape'&&!e.isComposing&&!document.querySelector('.modal')&&!UI.menuOpen){e.stopImmediatePropagation();e.preventDefault();close();Writer.focus();}
 },true);
 window.addEventListener('resize',()=>{
   if(panel){for(const prop of ['top','left','right','bottom'])panel.style[prop]='';}

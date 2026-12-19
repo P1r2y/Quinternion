@@ -2,7 +2,8 @@
 
 | File | Purpose | 用途 |
 | --- | --- | --- |
-| `.exe` | Windows x64 with WebView2 | Windows 电脑版 |
+| `*-Setup-x64.exe` | Windows installer for your account | Windows 首次安装 |
+| `.exe` | Windows x64 app with WebView2 | Windows 单文件客户端 |
 | `.apk` | Android 8 or newer | 安卓客户端 |
 | `Widgets.html` | Interactive offline handbook | 双语离线组件手册 |
 | `*-Server.zip` | Optional sync server | 服务端部署包 |

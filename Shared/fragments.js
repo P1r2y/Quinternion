@@ -22,7 +22,7 @@ export function paint(root,html){
   widgets(root);
   pictures(root);
 }
-export function fragment(source,inline=false) {
+export function fragment(source,inline=false,agentSources) {
   mathStyle();
   if(!renderer){
     renderer=new Worker('assets/render-worker.js'+(Locale.en?'?en':''));
@@ -39,7 +39,7 @@ export function fragment(source,inline=false) {
   return new Promise((resolve,reject)=>{
     const id=++sequence;
     tasks.set(id,{resolve,reject});
-    renderer.postMessage({id,source,inline});
+    renderer.postMessage({id,source,inline,agentSources});
   });
 }
 const change=StateEffect.define();

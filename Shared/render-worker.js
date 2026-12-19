@@ -2,13 +2,15 @@ import MarkdownIt from 'markdown-it';
 import katex from 'katex';
 
 const md = new MarkdownIt({ html: false, linkify: false, breaks: true, typographer: false });
-md.renderer.rules.image = (tokens, index) => {
+md.renderer.rules.image = (tokens, index, options, env) => {
   const token=tokens[index], alt=md.utils.escapeHtml(token.content||'图片');
+  if(env.agentSources)return alt;
   const match=/^(?:quinternion)-image:([a-f0-9]{64})$/.exec(token.attrGet('src'));
   return match ? '<img data-picture="'+match[1]+'" alt="'+alt+'" decoding="async">' : alt;
 };
 const tool = source => '<span class="html-tool">'+md.utils.escapeHtml(source)+'</span>';
 md.inline.ruler.before('html_inline','widget',(state,silent)=>{
+  if(state.env.agentSources)return false;
   const start=state.pos;
   if(!state.src.startsWith('<widget>',start))return false;
   const end=state.src.indexOf('</widget>',start+8);
@@ -21,6 +23,7 @@ md.renderer.rules.widget=(tokens,index)=>tool(tokens[index].content);
 // A standalone wrapper may contain blank lines. Keep it one mapped block
 // so editing the source also covers the opening and closing tags.
 md.block.ruler.before('fence','quinternion_widget',(state,start,end,silent)=>{
+  if(state.env.agentSources)return false;
   const at=state.bMarks[start]+state.tShift[start];
   if(!state.src.startsWith('<widget>',at))return false;
   const last=state.src.indexOf('</widget>',at+8);
@@ -34,12 +37,31 @@ md.block.ruler.before('fence','quinternion_widget',(state,start,end,silent)=>{
   token.content=state.src.slice(at+8,last);state.line=line+1;
   return true;
 });
-md.renderer.rules.link_open = () => '<span class="md-link">';
+md.renderer.rules.link_open = (tokens, i, options, env) => {
+  if(!env.agentSources)return '<span class="md-link">';
+  // Only an index into the provider's citations can become an action.
+  // Never send an href or an image request from generated text to the app.
+  const href=tokens[i].attrGet('href');
+  if(/^qi-file:[a-f0-9]{24}$/.test(href)){
+    const n=env.agentSources.indexOf(href);
+    if(n>=0)return '<span data-cite="'+n+'">';
+  }
+  if(/^https:\/\//i.test(href)&&href.length<=2048){
+    try{
+      const url=new URL(href);
+      const n=env.agentSources.indexOf(url.href);
+      if(n>=0&&!url.username&&!url.password)return '<span data-cite="'+n+'">';
+    }catch{}
+  }
+  return '<span>';
+};
 md.renderer.rules.link_close = () => '</span>';
-function math(source, displayMode) {
-  if (source.length > 16384) return '<code>' + md.utils.escapeHtml(source) + '</code>';
+function math(source, displayMode, env) {
+  // An unusually dense reply should stay readable without filling every
+  // open conversation with a large KaTeX tree.
+  if (source.length > 16384 || env.mathLeft<=0) return '<code>' + md.utils.escapeHtml(source) + '</code>';
   try {
-    return katex.renderToString(source, {
+    const markup=katex.renderToString(source, {
       displayMode,
       throwOnError: true,
       strict: 'ignore',
@@ -48,6 +70,8 @@ function math(source, displayMode) {
       maxSize: 20,
       output: 'htmlAndMathml',
     });
+    if(env.agentSources)env.mathLeft-=markup.length;
+    return markup;
   } catch {
     return '<code class="math-error">' + md.utils.escapeHtml(source) + '</code>';
   }
@@ -72,7 +96,7 @@ md.inline.ruler.before('escape', 'formula', (state, silent) => {
   state.pos = to + right.length;
   return true;
 });
-md.renderer.rules.formula = (tokens, i) => math(tokens[i].content, tokens[i].block);
+md.renderer.rules.formula = (tokens, i, options, env) => math(tokens[i].content, tokens[i].block, env);
 md.block.ruler.before(
   'fence',
   'display_math',
@@ -96,13 +120,13 @@ md.block.ruler.before(
   },
   { alt: ['paragraph', 'blockquote', 'list'] }
 );
-md.renderer.rules.display_math = (tokens, i) => math(tokens[i].content, true);
+md.renderer.rules.display_math = (tokens, i, options, env) => math(tokens[i].content, true, env);
 const fence = md.renderer.rules.fence;
-md.renderer.rules.fence = (tokens, i, ...rest) => {
+md.renderer.rules.fence = (tokens, i, options, env, renderer) => {
   const {info,content}=tokens[i];
-  if(/^(math|latex|tex)$/i.test(info.trim()))return math(content,true);
-  if(/^(html|widget|quinternion)$/i.test(info.trim()))return tool(content);
-  return fence(tokens,i,...rest);
+  if(/^(math|latex|tex)$/i.test(info.trim()))return math(content,true,env);
+  if(!env.agentSources&&/^(html|widget|quinternion)$/i.test(info.trim()))return tool(content);
+  return fence(tokens,i,options,env,renderer);
 };
 
 // Attach offsets to top-level blocks, keeping lists, tables and fences intact.
@@ -163,7 +187,8 @@ function* sections(source) {
 self.onmessage = ({ data }) => {
   if (typeof data === 'object' && data.id != null) {
     try {
-      const html=data.inline?md.renderInline(data.source):md.render(data.source);
+      const env=Array.isArray(data.agentSources)?{agentSources:data.agentSources,mathLeft:512000}:{};
+      const html=data.inline?md.renderInline(data.source,env):md.render(data.source,env);
       self.postMessage({id:data.id,html});
     } catch { self.postMessage({id:data.id,error:true}); }
     return;

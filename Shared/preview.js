@@ -3,6 +3,7 @@ import {forgetPictures} from './pictures.js';
 let preview = false,
   worker,
   delay,
+  handoff,
   frame,
   observer;
 let revision = 0;
@@ -107,6 +108,7 @@ function editBlock(block) {
   };
 }
 function cancel() {
+  clearTimeout(handoff);
   clearTimeout(delay);
   delay=0;
   cancelAnimationFrame(frame);
@@ -124,14 +126,19 @@ function draw() {
   if (!preview || !panel || !Writer.view) return;
   const generation = revision;
   const painted=UI.awaiting();
-  if (chapter!==Writer.chapter) {
-    panel.replaceChildren();
-    panel.scrollTop=0;
+  const switched=chapter!==Writer.chapter;
+  const scroll=switched?0:panel.scrollTop;
+  // Keep the previous, non-interactive viewport only until the new first
+  // chunk arrives. Slow renders fall back to the existing busy indicator.
+  if(switched){
+    if(painted&&panel.childElementCount)handoff=setTimeout(()=>{
+      if(generation===revision)panel.replaceChildren();
+    },100);
+    else panel.replaceChildren();
   }
   chapter=Writer.chapter;
   panel.inert=true;
   mathStyle();
-  const scroll = panel.scrollTop;
   panel.classList.toggle('virtual-preview',Writer.length>128000);
   if (Writer.length > 128000) {
     const fragments = new WeakMap();
@@ -173,7 +180,9 @@ function draw() {
     if (generation !== revision) return;
     const start = performance.now(),initial=first;
     if (first) {
+      clearTimeout(handoff);
       panel.replaceChildren();
+      if(switched)panel.scrollTop=0;
       panel.inert=false;
       if(document.activeElement?.matches('[data-format=render]')||document.activeElement===document.body)
         panel.focus({preventScroll:true});
@@ -279,7 +288,7 @@ function mount() {
       else {
         // A cross-fade would stack the rendered text over the source.
         set(false);
-        UI.showSource(view);
+        UI.enterPane(view);
       }
     };
   const panel=document.getElementById('rendered');

@@ -34,7 +34,7 @@ async function archive({action,id}){
       store.add({at,blob});
       const keys=store.getAllKeys();
       keys.onsuccess=()=>{for(const key of keys.result.slice(0,-12))store.delete(key)};
-      return await done;
+      return {result:await done,bytes:blob};
     }
     if(action==='read'){
       const item=await request(store.get(id));
@@ -43,4 +43,4 @@ async function archive({action,id}){
     return (await request(store.getAll())).reverse().map(({at,blob,id})=>({at,id,bytes:blob.size}));
   }finally{db.close();}
 }
-onmessage=({data})=>archive(data).then(result=>postMessage({result}),e=>postMessage({error:String(e.message||e)}));
+onmessage=({data})=>archive(data).then(result=>postMessage(data.action==='save'?result:{result}),e=>postMessage({error:String(e.message||e)}));

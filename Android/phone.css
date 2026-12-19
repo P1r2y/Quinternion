@@ -1,5 +1,5 @@
 /* Phone surfaces use the editor's theme, type and existing component states. */
-:root { --bar-height:50px; --page-gap:0px; --dock-height:95px; --nav-height:59px; --toolbar:44px; font-size:14px }
+:root { --surface-radius:17px; --bar-height:50px; --page-gap:0px; --dock-height:95px; --nav-height:59px; --toolbar:44px; font-size:14px }
 html,body { height:100%; width:100%; min-width:0; -webkit-text-size-adjust:100%; overscroll-behavior:none; background:var(--paper) }
 body { display:flex; flex-direction:column; height:100dvh }
 body * { -webkit-tap-highlight-color:transparent }
@@ -14,6 +14,10 @@ button { touch-action:manipulation }
 .team-area {gap:10px;flex:none}
 #cloud-toggle {height:36px;gap:5px;padding:0 4px;font-size:12px}
 #cloud-toggle .icon {width:19px;height:19px}
+@media(max-width:299px){
+  html[lang=en] #cloud-toggle{width:36px;justify-content:center}
+  html[lang=en] #cloud-toggle span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+}
 .titlebar #peer-stack { max-width:70px; --peer-step:30px; overflow:hidden }
 .titlebar #peer-stack .peer-button {width:25px;height:26px}
 .titlebar #peer-stack .face {height:22px;width:22px}
@@ -36,7 +40,7 @@ body>.app,body>.app.collapsed,body>.app.focus {display:flex;flex:1;min-height:0;
 #navigation {order:5;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));height:var(--nav-height);flex:none;
  width:100%;border-top:1px solid var(--line);background:var(--paper);padding:0}
 #navigation .nav-item:after {height:2.5px;top:-1px;bottom:auto;left:24.5%;width:51%}
-#navigation .nav-item {height:100%;width:auto;min-width:0;display:flex;gap:5px;padding:3px 0 0;flex-direction:column;font-size:12px;line-height:1.1;color:var(--muted);border-radius:0}
+#navigation .nav-item {height:100%;width:auto;min-width:0;display:flex;gap:5px;padding:3px 0 0;flex-direction:column;font-size:12px;line-height:1.35;color:var(--muted);border-radius:0}
 #navigation .nav-item .icon {display:block;width:19px;height:19px;stroke-width:1.6}
 #navigation .nav-item.active {color:var(--ink);font-weight:600}
 #navigation .nav-item.active .icon {stroke-width:2}
@@ -101,7 +105,7 @@ body.ime .statusbar {height:31px}
 #graph-svg,#map-image-stage,.dock-resizer,#crop-image {touch-action:none}
 .dock-resizer {min-height:9px;min-width:9px}
 .modal-backdrop {padding:10px;align-items:center;background:rgba(23,23,20,.24)}
-.modal-backdrop .modal,.modal-backdrop .modal:has(.cloud-form) {max-height:calc(100dvh - 24px);width:min(100%,460px);max-width:100%;border-radius:17px;min-width:0}
+.modal-backdrop .modal,.modal-backdrop .modal:has(.cloud-form) {max-height:calc(100dvh - 24px);width:min(100%,460px);max-width:100%;border-radius:var(--surface-radius);min-width:0}
 .modal .modal-head,.modal:has(.cloud-form) .modal-head {min-height:50px;margin:0 17px;padding:7px 0;font-size:22px}
 .modal .modal-body {padding:14px 17px;overscroll-behavior:contain;min-height:0}
 .modal .modal-footer {padding:10px 17px;flex-wrap:wrap}
@@ -129,7 +133,6 @@ body:has(#opening:not([hidden])) .titlebar {border:0}
 @media(max-width:345px) {
   .dock-pane .pane-bar .icon-button{width:32px}
   .pane-bar .format-tabs button {padding-inline:6px}
-  #navigation .nav-item {font-size:11px}
 }
 @media(max-height:495px) {
   :root {--bar-height:40px;--nav-height:42px}
@@ -171,6 +174,7 @@ body:has(#opening:not([hidden])) .titlebar {border:0}
 .preferences [data-field=backup-interval]{width:98px}
 .preferences .button{min-height:36px}
 .pick-panel:not(.tool-options) .pick-option,body .modal .pick-trigger{min-height:42px;font-size:14px}
+#lan-network{min-height:42px}
 .date-grid button,.date-clear{min-height:34px}
 .pane-bar button.pick-trigger{max-width:112px;height:35px;font-size:13px}
 .pane-bar button[data-field=story-month]{max-width:none}
@@ -208,3 +212,58 @@ body input[type=checkbox]:not([hidden]){height:18px;width:18px}
 .live-tool input[data-ui=switch][type=checkbox]:not([hidden]){width:max(34px,2em);height:max(20px,1.16em);padding:max(2.5px,.15em)}
 .live-tool input[type=checkbox][data-ui=switch]:before{width:max(15px,.86em);height:max(15px,.86em)}
 .live-tool input[type=checkbox][data-ui=switch]:checked:before{transform:translateX(max(14px,.84em))}
+
+.dock-pane[data-pane=calendar]>.pane-bar:has(.story-bar){padding:5px 12px}
+.dock-pane[data-pane=calendar] .story-bar .button,
+.dock-pane[data-pane=calendar] .story-bar .pick-trigger,
+.dock-pane[data-pane=calendar] .story-bar .segmented,
+.dock-pane[data-pane=calendar] .story-bar .segmented button,.story-pages button{height:35px}
+.dock-pane[data-pane=calendar] .story-bar .story-line-tools .icon-button{width:30px;height:35px}
+.dock-pane[data-pane=calendar] .story-bar .story-line-tools .pick-trigger{max-width:min(180px,calc(100% - 64px))}
+.dock-pane .story-calendar{padding:4px 12px 16px}
+@media(max-width:355px){
+  .dock-pane[data-pane=calendar] .story-bar .month-control .icon-button{width:26px}
+  .dock-pane[data-pane=calendar] .story-bar .story-line-tools .icon-button{width:26px}
+  .dock-pane[data-pane=calendar] .story-bar .story-line-tools .pick-trigger{max-width:calc(100% - 56px)}
+}
+@media(max-width:306px){
+  html[lang=en] .dock-pane[data-pane=calendar] .story-bar .segmented button{font-size:12px;padding-inline:4px}
+  .dock-pane[data-pane=calendar] .story-bar .story-period .icon-button{width:24px}
+  html[lang=en] .dock-pane[data-pane=calendar] .story-bar button[data-field=story-month]{font-size:12px;padding-inline:3px;gap:2px}
+  .modal .story-edit{grid-template-columns:minmax(0,1fr)}
+  .modal .story-edit .tool-segments button{font-size:13px}
+  .modal:has(.story-scope) .modal-footer{display:grid;grid-template-columns:1fr 1fr}
+  .modal:has(#story-one) .modal-footer [data-action=modal-close]{grid-column:1/-1;width:100%;order:1}
+}
+.story-calendar .month-board{min-height:360px}
+.story-calendar .calendar-label-open{min-height:42px}
+.modal .story-edit{--story-input:42px;gap:10px 12px}
+.modal .story-edit input[type=time]{-webkit-appearance:none;appearance:none}
+.modal .story-edit .tool-segments button{font-size:13px}
+.modal .story-edit .story-repeat{min-height:32px}
+.modal[data-record-kind=story] .modal-inline-actions .button{height:36px}
+.modal[data-record-kind=story] .modal-footer{padding-top:5px}
+.modal:has(.story-scope) .modal-footer{justify-content:space-between;gap:6px}
+.modal:has(.story-scope) .modal-footer .button{font-size:13px;padding-inline:9px}
+@media(max-width:365px){
+  .modal .story-edit{gap:10px 8px}
+  .story-edit .pick-trigger{gap:3px;padding-inline:7px;font-size:13px}
+  .modal .story-edit .tool-segments button{font-size:12px;padding-inline:1px}
+  .modal:has(.story-scope) .modal-footer .button{padding-inline:7px;font-size:12px}
+  .modal:has(.story-scope) .modal-footer [data-action=modal-close]{margin-right:auto}
+  .modal:has(.story-unsaved) .story-unsaved{display:grid;grid-template-columns:1fr 1fr}
+  .story-unsaved strong{grid-column:1/-1}
+  .modal:has(.story-unsaved) .story-unsaved button{padding-inline:4px;font-size:13px}
+}
+@media(max-height:532px){
+  .modal[data-record-kind=story] .modal-head{min-height:40px;padding-block:5px;font-size:19px}
+  .modal[data-record-kind=story] .modal-body{padding-block:8px}
+  .modal[data-record-kind=story] .modal-footer{padding-block:4px 8px}
+  .modal[data-record-kind=story] #item-body{min-height:64px;height:clamp(64px,calc(100dvh - 400px),100px);padding-block:4px}
+  .modal .story-edit{--story-input:36px;gap:6px 10px;margin-bottom:8px}
+  .modal .story-edit .pick-trigger{min-height:var(--story-input)}
+}
+.story-calendar .story-filters input,.story-calendar .story-filters .pick-trigger{min-height:38px}
+
+.story-calendar .calendar-label-row>.icon-button{width:42px;height:42px}
+.story-calendar .month-more{min-height:24px;flex:1}

@@ -2,7 +2,7 @@
   "name": "quinternion-desktop",
   "type": "module",
   "productName": "Quinternion",
-  "version": "0.9.9",
+  "version": "1.0.0",
   "description": "A local-first novel editor for Windows and Android with optional self-hosted collaboration.",
   "homepage": "https://github.com/P1r2y/Quinternion",
   "repository": "github:P1r2y/Quinternion",

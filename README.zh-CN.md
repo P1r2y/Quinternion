@@ -1,10 +1,10 @@
-# 五纸帖 · Quinternion
+# 五纸帖 · Quinternion 1.0.0 Beta
 
 [English](README.md) · **简体中文**
 
 [![CI](https://github.com/P1r2y/Quinternion/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/P1r2y/Quinternion/actions/workflows/ci.yml)
-[![Windows 0.9.9](https://img.shields.io/badge/Windows-0.9.9-2463a6?style=flat-square)](Windows/)
-[![Android 0.9.9](https://img.shields.io/badge/Android-0.9.9-2463a6?style=flat-square)](Android/)
+[![Windows 1.0.0 Beta](https://img.shields.io/badge/Windows-1.0.0%20Beta-2463a6?style=flat-square)](Windows/)
+[![Android 1.0.0 Beta](https://img.shields.io/badge/Android-1.0.0%20Beta-2463a6?style=flat-square)](Android/)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](Windows/Cargo.toml)
 [![CodeMirror 6](https://img.shields.io/badge/CodeMirror-6-D33B33?style=flat-square&logo=codemirror&logoColor=white)](Shared/editor.js)
 [![Node.js 24](https://img.shields.io/badge/Node.js-24-417E38?style=flat-square&logo=nodedotjs&logoColor=white)](server/README.md)
@@ -16,7 +16,9 @@
 
 ## 快速开始
 
-[Windows 客户端](https://github.com/P1r2y/Quinternion/releases/download/windows-v0.9.9/Quinternion-0.9.9.exe) · [安卓客户端](https://github.com/P1r2y/Quinternion/releases/download/android-v0.9.9/Quinternion-0.9.9.apk) · [版本记录](versions/README.md)
+[Windows x64 安装包](https://github.com/P1r2y/Quinternion/releases/download/windows-v1.0.0/Quinternion-1.0.0-Setup-x64.exe) · [安卓客户端](https://github.com/P1r2y/Quinternion/releases/download/android-v1.0.0/Quinternion-1.0.0.apk) · [版本记录](versions/README.md)
+
+本次为 **Beta 测试版**，请先导出作品备份。[查看从 0.9.9 开始的完整更新公告](versions/1.0.0/README.zh-CN.md) · [Windows 单文件版](https://github.com/P1r2y/Quinternion/releases/tag/windows-v1.0.0)。[写作 Agent](docs/agent.zh-CN.md) 默认关闭，启用时需自行配置 API。
 
 无需注册。客户端默认使用英文，打开 **Settings**，在 **Language** 一栏选择「简体中文」即可切换。
 
@@ -24,7 +26,7 @@
 
 **独立更新** · 打开「设置 → 检查更新」，只查看本机平台的新版、累计变更与下载大小，自行决定是否安装。
 
-**自建服务** · [下载部署包](https://github.com/P1r2y/Quinternion/releases/download/server-v0.9.9/Quinternion-0.9.9-Server.zip) · [部署指南](server/QUICKSTART.zh-CN.md)
+**自建服务** · [下载部署包](https://github.com/P1r2y/Quinternion/releases/download/server-v1.0.0/Quinternion-1.0.0-Server.zip) · [部署指南](server/QUICKSTART.zh-CN.md)
 
 一台服务器支持多个团队和多部作品，每部作品都有独立的地址、协作码和数据库。管理页默认使用英文，点击右上角的「简体中文」即可切换。
 
@@ -40,9 +42,9 @@ npm start
 
 | 读者 | 指南 |
 | --- | --- |
-| 作者 | [写作与备份](docs/writing.md) · [内联组件手册](docs/widgets.zh-CN.md) |
+| 作者 | [写作与备份](docs/writing.md) · [内置 Agent](docs/agent.zh-CN.md) · [故事日历](docs/story-calendar.md) · [地图与标记](docs/maps.zh-CN.md#导入和操作) · [内联组件手册](docs/widgets.zh-CN.md) |
 | 源码 | [Windows](Windows/) · [Android](Android/) · [共享编辑器](Shared/) · [服务端](server/) |
-| 开发者 | [构建与测试](docs/build.md) · [地图接入](docs/maps.md) · [服务端部署](server/QUICKSTART.zh-CN.md) |
+| 开发者 | [构建与测试](docs/build.md) · [HTML 地图编写规范](docs/maps.zh-CN.md) · [服务端部署](server/QUICKSTART.zh-CN.md) |
 | 维护者 | [发布与恢复](docs/maintenance.md) · [贡献指南](CONTRIBUTING.md) · [行为准则](CODE_OF_CONDUCT.md) |
 
 ## 参与贡献

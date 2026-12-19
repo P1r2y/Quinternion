@@ -51,6 +51,10 @@ final class Cloud {
             uri.getRawQuery() != null || uri.getRawFragment() != null)
             throw new Failure("请使用 HTTPS 地址");
         JSONObject pair = new JSONObject().put("url",address.replaceFirst("/+$","")).put("token", token);
+        return encrypt(pair);
+    }
+
+    String encrypt(JSONObject pair) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, key(true));
         byte[] ciphertext = cipher.doFinal(pair.toString().getBytes(StandardCharsets.UTF_8));
@@ -58,7 +62,7 @@ final class Cloud {
             Base64.encodeToString(ciphertext,Base64.NO_WRAP);
     }
 
-    private JSONObject open(String auth) throws Failure {
+    JSONObject open(String auth) throws Failure {
         try {
             String[] parts = auth.split("\\.",2);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");

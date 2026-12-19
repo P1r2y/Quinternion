@@ -1,7 +1,8 @@
 // Controls keep the value, validation and events on the original form field.
 // Only open the floating surface on demand. Never observe the editor subtree.
 const faces = new WeakMap();
-let menu;
+const longChoices = new WeakMap();
+let menu,departing;
 function node(tag, cls, text) {
   const el = document.createElement(tag);
   if (cls) el.className = cls;
@@ -22,7 +23,10 @@ function close(refocus=false) {
   menu=null;
   abort.abort();
   observer.disconnect();
-  panel.remove();
+  panel.setAttribute('aria-hidden','true');panel.removeAttribute('id');
+  departing=panel;
+  UI.closeSurface(panel,()=>{panel.remove();if(departing===panel)departing=null;},
+    {compact:true,offset:panel.dataset.up==='true'?3:-3});
   button.setAttribute('aria-expanded','false');
   button.removeAttribute('aria-controls');
   button.removeAttribute('aria-activedescendant');
@@ -79,6 +83,7 @@ function position() {
   const w=vp?.width||innerWidth,h=vp?.height||innerHeight;
   const above=r.top,below=h-r.bottom;
   const up=below<Math.min(panel.scrollHeight+16,304) && above>below;
+  panel.dataset.up=String(up);
   const height=Math.max(86,(up?above:below)-pad-6);
   const width=Math.min(w-2*pad,Math.max(r.width,menu.width));
   Object.assign(panel.style,{
@@ -88,9 +93,76 @@ function position() {
     bottom:up?Math.max(pad,h-r.top+5)+'px':'auto',
   });
 }
+// Large story calendars keep just the current option in the native select.
+// The chooser searches the model and mounts one page at a time.
+function searchable(field,button,panel,source){
+  menu.width=310;
+  panel.classList.add('story-options');
+  const search=node('input','pick-search'),rows=node('div','pick-results');
+  search.type='search';search.placeholder='搜索';search.setAttribute('aria-label',field.getAttribute('aria-label'));
+  rows.setAttribute('role','listbox');
+  const nav=node('div','story-pages'),back=iconButton('上一页','left',()=>draw(page-1)),next=iconButton('下一页','chevron',()=>draw(page+1)),count=node('span');
+  nav.append(back,count,next);panel.append(search,rows,nav);
+  const choices=source();
+  let filtered=choices,page=0,point=-1;
+  const size=30;
+  function choose(item){
+    if(!item)return;
+    const [value,text]=item;
+    if(value!==field.value)field.add(new Option(text,value));
+    change(field,value);
+    if(field.isConnected)for(const option of [...field.options])if(!option.selected)option.remove();
+  }
+  function mark(i){
+    rows.children[point]?.classList.remove('pointed');
+    point=i;
+    const opt=rows.children[point];
+    if(opt){opt.classList.add('pointed');opt.scrollIntoView({block:'nearest'});}
+  }
+  function draw(n){
+    page=n;point=-1;
+    const first=n*size;
+    rows.replaceChildren();rows.scrollTop=0;
+    for(const entry of filtered.slice(first,first+size)){
+      const option=node('button','pick-option',entry[1]);
+      option.setAttribute('role','option');
+      option.setAttribute('aria-selected',String(entry[0]===field.value));
+      option.onclick=()=>choose(entry);
+      rows.append(option);
+    }
+    if(!filtered.length)rows.textContent='无结果';
+    back.disabled=!n;next.disabled=first+size>=filtered.length;
+    count.textContent=(n+1)+' / '+Math.max(1,Math.ceil(filtered.length/size));
+    nav.hidden=filtered.length<=size;
+  }
+  search.oninput=()=>{
+    const text=search.value.trim().toLowerCase();
+    filtered=text?choices.filter(([,label])=>label.toLowerCase().includes(text)):choices;
+    draw(0);position();
+  };
+  menu.keys=e=>{
+    if(e.key==='Enter'){choose(filtered[page*size+Math.max(point,0)]);return true;}
+    if(!['ArrowUp','ArrowDown'].includes(e.key))return false;
+    if(e.key==='ArrowDown'&&point===rows.children.length-1&&!next.disabled){draw(page+1);mark(0);}
+    else if(e.key==='ArrowUp'&&point<=0&&!back.disabled){draw(page-1);mark(rows.children.length-1);}
+    else mark(N.clamp(point+(e.key==='ArrowDown'?1:-1),0,rows.children.length-1));
+    return true;
+  };
+  const at=Math.max(0,choices.findIndex(([value])=>value===field.value));
+  draw(Math.floor(at/size));
+  return ()=>{search.focus({preventScroll:true});mark(at%size);};
+}
 function list(field,button,panel) {
+  const source=longChoices.get(field);
+  if(source)return searchable(field,button,panel,source);
   panel.setAttribute('role','listbox');
   menu.width=field.id==='font-family'||field.id==='ui-font'?244:156;
+  if(['agent-model-choice','agent-default','agent-stats-model'].includes(field.id)){
+    menu.width=258;panel.classList.add('agent-options');
+  }
+  if(field.id==='story-line'||field.id==='item-line'){
+    menu.width=310;panel.classList.add('story-names');
+  }
   if(field.closest('.live-tool')){
     const style=getComputedStyle(button);
     panel.style.fontFamily=style.fontFamily;panel.style.fontSize=style.fontSize;
@@ -108,6 +180,7 @@ function list(field,button,panel) {
     if(i===index)item.innerHTML=N.icon('check');
     const text=node('span',null,options[i].text);
     item.prepend(text);
+    if(panel.classList.contains('agent-options'))item.title=options[i].value||text.textContent;
     panel.append(item);
   }
   function highlight(next,scroll=true){
@@ -242,6 +315,7 @@ function palette(field,button,panel){
 function open(field,button) {
   if (menu?.button===button){close(true);return;}
   close();
+  if(departing){UI.stopSurface(departing);departing.remove();departing=null;}
   UI.closeMenu();
   const select=field.localName==='select';
   const panel=node('div','pick-panel');
@@ -257,6 +331,7 @@ function open(field,button) {
   button.setAttribute('aria-controls',panel.id);
   document.body.append(panel);
   position();
+  UI.openSurface(panel,{compact:true,offset:panel.dataset.up==='true'?4:-4});
   activate();
   const opts={signal:abort.signal,capture:true};
   const out=e=>{if(!panel.contains(e.target)&&!button.contains(e.target))close();};
@@ -334,7 +409,7 @@ function attach(field){
   button.onkeydown=e=>{
     if(!select||menu||!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
     e.preventDefault();
-    if(e.altKey){open(field,button);return;}
+    if(e.altKey||longChoices.has(field)){open(field,button);return;}
     const n=e.key==='Home'?0:e.key==='End'?field.length-1:field.selectedIndex+(e.key==='ArrowUp'?-1:1);
     change(field,field.options[N.clamp(n,0,field.length-1)].value);
   };
@@ -348,4 +423,4 @@ function mount(root){
   for(const el of root.querySelectorAll('select,input[type=range],input[type=date],input[type=month],input[type=color]'))attach(el);
 }
 document.addEventListener('input',e=>{if(e.target.type==='range')sync(e.target);},true);
-window.Controls={mount,sync,close,get open(){return !!menu;}};
+window.Controls={mount,sync,close,choices:(field,source)=>longChoices.set(field,source),get open(){return !!menu;}};

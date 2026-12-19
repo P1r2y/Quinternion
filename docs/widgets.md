@@ -1,6 +1,6 @@
 # Quinternion · Inline widgets
 
-0.9.9 · Controls, formulas, and plots
+1.0.0 Beta · Controls, formulas, and plots
 
 ## Try a slider
 

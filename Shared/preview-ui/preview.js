@@ -78,11 +78,12 @@
     },45);
   }
   const modalRoot=document.getElementById('modal-root');
-  new MutationObserver(()=>{
+  new MutationObserver(records=>{
+    if(!records.some(r=>r.target===modalRoot||r.target.classList?.contains('modal-backdrop')))return;
     modalRoot.querySelectorAll(inputSelector).forEach(quiet);
     const name=document.getElementById('branch-name');
     if(name)editGroup(name);
-  }).observe(modalRoot,{childList:true});
+  }).observe(modalRoot,{childList:true,subtree:true});
   function fillEmpty(){
     const list=document.querySelector('.outline-list:empty');
     if(list)list.innerHTML='<div class="empty" aria-label="大纲">'+N.icon('list')+'</div>';

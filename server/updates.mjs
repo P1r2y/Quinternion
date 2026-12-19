@@ -4,7 +4,7 @@ import { readFileSync, mkdirSync, existsSync, writeFileSync, renameSync, mkdtemp
 import { join } from 'node:path';
 import { storage } from './runtime.mjs';
 
-export const version = JSON.parse(readFileSync(new URL('version.json', import.meta.url))).version;
+export const {version,stage} = JSON.parse(readFileSync(new URL('version.json', import.meta.url)));
 export const distribution = ['admin.mjs','admin.html','admin.js','admin.css','server.mjs','book.mjs','library.mjs','runtime.mjs',
   'presence.mjs','images.mjs','validate.mjs','wire.mjs','updates.mjs','version.json','update-public.hex','backup.mjs','restore.mjs'];
 const point = Buffer.from(readFileSync(new URL('update-public.hex',import.meta.url),'utf8').trim(),'hex');

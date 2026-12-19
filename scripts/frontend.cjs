@@ -43,7 +43,11 @@ const files=['index.html','styles.css','ui.css','workspace.css','core.js','ui.js
     await fs.copyFile(path.join(root,'assets',item),path.join(assets,item));
   }
   await fs.copyFile(path.join(root,'LICENSE'),path.join(assets,'LICENSE.txt'));
-  const bundle=await require('esbuild').build({absWorkingDir:root,plugins:[locales.plugin],entryPoints:[path.join(shared,'editor.js')],bundle:true,format:'iife',target:'es2022',minify:true,outfile:path.join(out,'assets/writer.js'),legalComments:'eof',metafile:true});
+  const agent=await build.build({
+    absWorkingDir:root,entryPoints:['agent-worker.js','agent-panel.css'].map(file=>path.join(shared,file)),
+    bundle:true,format:'iife',target:'chrome105',minify:true,outdir:assets,legalComments:'eof',metafile:true
+  });
+  const bundle=await build.build({absWorkingDir:root,plugins:[locales.plugin],entryPoints:[path.join(shared,'editor.js')],bundle:true,format:'iife',target:'es2022',minify:true,outfile:path.join(out,'assets/writer.js'),legalComments:'eof',metafile:true});
   const worker=await require('esbuild').build({
     absWorkingDir:root,entryPoints:[path.join(shared,'render-worker.js')],bundle:true,format:'iife',target:'es2022',
     minify:true,outfile:path.join(out,'assets/render-worker.js'),
@@ -58,7 +62,7 @@ const files=['index.html','styles.css','ui.css','workspace.css','core.js','ui.js
     if(name.endsWith('.woff2'))await fs.copyFile(path.join(katex,'fonts',name),path.join(out,'assets/fonts',name));
   }
   const packages=new Set(),notices=[];
-  for(const input of Object.keys({...bundle.metafile.inputs,...worker.metafile.inputs})){
+  for(const input of Object.keys({...bundle.metafile.inputs,...worker.metafile.inputs,...agent.metafile.inputs})){
     let dir=path.dirname(path.resolve(root,input));
     while(dir!==root&&dir!==path.dirname(dir)){
       try{const pkg=JSON.parse(await fs.readFile(path.join(dir,'package.json'),'utf8'));if(!packages.has(pkg.name)){packages.add(pkg.name);let license='';for(const name of ['LICENSE','LICENSE.md','LICENSE.txt','LICENSE-MIT.txt'])try{license=await fs.readFile(path.join(dir,name),'utf8');break;}catch{}notices.push(pkg.name+' '+pkg.version+'\n'+license);}break;}catch{dir=path.dirname(dir);}

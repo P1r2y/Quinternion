@@ -93,6 +93,7 @@ window.Dock = (() => {
       <div class="dock-controls">${button('聚焦', 'dock-max', 'focus')}${button('关闭', 'dock-close', 'close')}</div>
     </div><section class="view pane-content"></section>`;
     panes.set(id, pane);
+    if(document.getElementById('opening').hidden)UI.enterPane(pane);
     return pane;
   }
   function release(id) {

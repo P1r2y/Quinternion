@@ -90,7 +90,7 @@ class Overview {
   }
   toggle(){
     this.enabled=!this.enabled;
-    localStorage.setItem(pref,this.enabled?'yes':'no');
+    localStorage.setItem(pref,this.enabled?'yes':'no');window.UserSettings?.changed();
     this.show();
   }
   draw(){

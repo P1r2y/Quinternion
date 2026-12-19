@@ -1,4 +1,4 @@
-import {markdown,upload,pictures,forgetPictures} from './pictures.js';
+import {markdown,upload,pictures,forgetPictures,forgetPicture,clearPictures} from './pictures.js';
 
 let current;
 const size=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(2)+' MB';
@@ -39,7 +39,7 @@ function details(item) {
   async function history(before){
     try{
       const {items,next}=await Collaboration.images({op:'history',hash:item.hash,seq:item.seq,before});
-      if(!records.isConnected)return;
+      if(!UI.live(records))return;
       for(const row of items){
         const el=document.createElement('div');
         el.textContent=time(row.at)+' · '+row.author+' · '+row.name;
@@ -61,7 +61,8 @@ function details(item) {
       e.target.disabled=true;
       try {
         const result=await Collaboration.images({op:'delete',hash:item.hash,seq:item.seq,count:item.count});
-        if(e.target.isConnected)App.closeModal();
+        if(!result.blocked&&!result.stale&&project===App.state.cloud?.id)forgetPicture(item.hash);
+        if(UI.live(e.target))App.closeModal();
         App.toast(result.blocked?'作品或历史仍在引用':result.stale?'记录已更新':'已删除');
         refresh();
       }catch(err){e.target.disabled=false;App.toast(String(err.message||err));}
@@ -194,4 +195,17 @@ function mount(){
   };
   s.load();
 }
-export const Shelf={mount,stop,refresh};
+function cacheSettings(){
+  const button=document.getElementById('clear-image-cache');
+  if(!button||!window.desktop?.rust&&typeof window.QuinternionAndroid?.invoke!=='function')return;
+  button.parentElement.hidden=false;
+  function sizeLabel(bytes){button.textContent='清理'+(bytes>0?' · '+size(bytes):'');}
+  window.__TAURI__.core.invoke('image_cache',{action:'size'}).then(n=>{if(button.isConnected)sizeLabel(Number(n));}).catch(()=>{});
+  button.onclick=async()=>{
+    button.disabled=true;
+    try{const remaining=Number(await clearPictures());sizeLabel(remaining);App.toast(remaining?'操作失败':'已清理');}
+    catch{App.toast('操作失败');}
+    finally{button.disabled=false;}
+  };
+}
+export const Shelf={mount,stop,refresh,cacheSettings};

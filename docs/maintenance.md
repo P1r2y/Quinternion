@@ -20,6 +20,8 @@ Each platform has its own version, signed feed and Git tag. The npm version iden
 
 The offline handbook is independent. To change its version, update `package.json`, the npm lock file and both widget guide headers. Run `npm run handbook` and check the four interactive examples.
 
+The [per-user Windows installer](../Windows/installer/README.md) can be included with `pwsh -File scripts/release.ps1 -Component windows -MakeNsis <path-to-makensis.exe>`. This adds Setup to the checksum list. The Windows in-app updater continues to consume only the EXE gzip. When a release is a beta, put `"stage": "Beta"` in its notes and mark the matching GitHub release as a prerelease. Keep the three-part version and tag naming convention for compatibility with 0.9.9. A subsequent update must have a higher version number.
+
 ## Signing and recovery
 
 Preserve `.local/android-release/` and `.local/release-signing/` on the release owner's Windows machine. Keep encrypted offline backups and test recovery before changing accounts or machines. A fork needs its own download and feed URLs, key pair and Android identity. Changing an existing trusted key requires a planned transition.

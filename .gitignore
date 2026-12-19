@@ -25,6 +25,10 @@ server/type/
 data/
 *.sqlite*
 *.db
+*.qchat
+*.qsettings
+*.qdata
+agent-data/
 *.dpapi
 *.p12
 *.key

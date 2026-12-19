@@ -2,17 +2,40 @@
 (() => {
   const callbacks = new Map();
   let serial = 0;
+  function base64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+      reader.onerror = reader.onabort = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  }
+  async function copyBackup(at, bytes) {
+    const blob = bytes instanceof Blob ? bytes : new Blob([bytes]);
+    const chunk = 384 * 1024;
+    for (let from = 0, part = 0; from < blob.size; from += chunk, part++) {
+      const data = await base64(blob.slice(from, from + chunk));
+      await invoke('backup_copy', {at, part, last:from + chunk >= blob.size, data});
+    }
+  }
   function invoke(command, value) {
     if (command === 'work_archive') return new Promise((resolve,reject)=>{
       const worker=new Worker('phone-backup.js'+(Locale.en?'?en':''));
-      worker.onmessage=({data})=>{worker.terminate();if(data.error)reject(Error(data.error));else resolve(data.result);};
+      worker.onmessage=async ({data})=>{
+        worker.terminate();
+        if (data.error) { reject(Error(data.error)); return; }
+        // IndexedDB has already committed the backup. A failed secondary
+        // copy must not turn that successful transaction into a failure.
+        if (data.bytes && value.action === 'save') await copyBackup(data.result, data.bytes).catch(()=>{});
+        resolve(data.result);
+      };
       worker.onerror=()=>{worker.terminate();reject(Error('本地备份失败'));};
       worker.postMessage(value);
     });
     if (command === 'system_fonts') return Promise.resolve(['sans-serif','serif','monospace']);
     return new Promise((resolve, reject) => {
       const id = ++serial;
-      callbacks.set(id, {resolve, reject});
+      callbacks.set(id, {resolve, reject, command});
       try {
         QuinternionAndroid.invoke(id, command, JSON.stringify(value));
       } catch (error) {
@@ -35,8 +58,8 @@
         offset += part.length;
       } while (offset < length);
       const message = parts.join('');
-      if (ok) pair.resolve(message);
-      else pair.reject(Error(Locale.message(message)));
+      if (ok) pair.resolve(['agent_settings','agent_files'].includes(pair.command) ? JSON.parse(message) : message);
+      else pair.reject(Error(['agent_settings','agent_files'].includes(pair.command) ? message : Locale.message(message)));
     } catch (error) { pair.reject(error); }
   };
 
