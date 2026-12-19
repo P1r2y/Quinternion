@@ -1,0 +1,7 @@
+{
+  "version": "1.0.1",
+  "stage": "Beta",
+  "date": "2026-12-20",
+  "en": "Fix the Agent copy-reply icon button rendering its tooltip label vertically inside the button and overlapping nearby text.",
+  "zh-CN": "修复 Agent 对话中“复制回复”图标按钮误显示按钮文字，导致文字竖向换行并与上下内容重叠的问题。"
+}

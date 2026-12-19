@@ -1,10 +1,10 @@
-# 五纸帖 · Quinternion 1.0.0 Beta
+# 五纸帖 · Quinternion 1.0.1 Beta
 
 [English](README.md) · **简体中文**
 
 [![CI](https://github.com/P1r2y/Quinternion/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/P1r2y/Quinternion/actions/workflows/ci.yml)
-[![Windows 1.0.0 Beta](https://img.shields.io/badge/Windows-1.0.0%20Beta-2463a6?style=flat-square)](Windows/)
-[![Android 1.0.0 Beta](https://img.shields.io/badge/Android-1.0.0%20Beta-2463a6?style=flat-square)](Android/)
+[![Windows 1.0.1 Beta](https://img.shields.io/badge/Windows-1.0.1%20Beta-2463a6?style=flat-square)](Windows/)
+[![Android 1.0.1 Beta](https://img.shields.io/badge/Android-1.0.1%20Beta-2463a6?style=flat-square)](Android/)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](Windows/Cargo.toml)
 [![CodeMirror 6](https://img.shields.io/badge/CodeMirror-6-D33B33?style=flat-square&logo=codemirror&logoColor=white)](Shared/editor.js)
 [![Node.js 24](https://img.shields.io/badge/Node.js-24-417E38?style=flat-square&logo=nodedotjs&logoColor=white)](server/README.md)
@@ -16,9 +16,9 @@
 
 ## 快速开始
 
-[Windows x64 安装包](https://github.com/P1r2y/Quinternion/releases/download/windows-v1.0.0/Quinternion-1.0.0-Setup-x64.exe) · [安卓客户端](https://github.com/P1r2y/Quinternion/releases/download/android-v1.0.0/Quinternion-1.0.0.apk) · [版本记录](versions/README.md)
+[Windows x64 安装包](https://github.com/P1r2y/Quinternion/releases/download/windows-v1.0.1/Quinternion-1.0.1-Setup-x64.exe) · [安卓客户端](https://github.com/P1r2y/Quinternion/releases/download/android-v1.0.1/Quinternion-1.0.1.apk) · [版本记录](versions/README.md)
 
-本次为 **Beta 测试版**，请先导出作品备份。[查看从 0.9.9 开始的完整更新公告](versions/1.0.0/README.zh-CN.md) · [Windows 单文件版](https://github.com/P1r2y/Quinternion/releases/tag/windows-v1.0.0)。[写作 Agent](docs/agent.zh-CN.md) 默认关闭，启用时需自行配置 API。
+本次为 **Beta 测试版**，请先导出作品备份。[1.0.1 修复说明](Windows/versions/1.0.1/notes.json) · [从 0.9.9 开始的完整更新公告](versions/1.0.0/README.zh-CN.md) · [Windows 单文件版](https://github.com/P1r2y/Quinternion/releases/tag/windows-v1.0.1)。[写作 Agent](docs/agent.zh-CN.md) 默认关闭，启用时需自行配置 API。
 
 无需注册。客户端默认使用英文，打开 **Settings**，在 **Language** 一栏选择「简体中文」即可切换。
 

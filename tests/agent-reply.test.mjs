@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {extract,preview} from '../Shared/agent-worker.js';
@@ -76,4 +77,25 @@ test('dense formula output is bounded per reply without changing the next reques
   assert.match(html,/<code>x<\/code>/);
   assert.match(html,/最后一行/);
   assert.match(render('$y$'),/class="katex"/);
+});
+
+test('panel button helper keeps icon-button modifiers free of visible label text',()=>{
+  const source=readFileSync(new URL('../Shared/agent-panel.js',import.meta.url),'utf8');
+  const helper=source.match(/function b\(label,icon,run,cls='icon-button'\)\{[\s\S]*?\n\}/)?.[0];
+  assert.ok(helper,'expected button helper in agent-panel.js');
+  const make=new Function('el','N','document',helper+'\nreturn b;')((tag,cls)=>({
+    tag,className:cls,children:[],attrs:{},
+    setAttribute(k,v){this.attrs[k]=v;},
+    append(...nodes){this.children.push(...nodes);}
+  }),{icon:name=>`<svg data-icon="${name}"></svg>`},{createTextNode:text=>text});
+  const copy=make('复制回复','copy',()=>{},'icon-button agent-copy');
+  assert.equal(copy.title,'复制回复');
+  assert.equal(copy.attrs['aria-label'],'复制回复');
+  assert.equal(copy.innerHTML,'<svg data-icon="copy"></svg>');
+  assert.deepEqual(copy.children,[]);
+  assert.deepEqual(make('插入正文','pen',()=>{},'button agent-insert').children,['插入正文']);
+  assert.deepEqual(make('应用','check',()=>{},'button primary').children,['应用']);
+  assert.deepEqual(make('重试保存','check',()=>{},'button').children,['重试保存']);
+  assert.deepEqual(make('放弃',null,()=>{},'button').children,['放弃']);
+  assert.deepEqual(make('额度',null,()=>{},'agent-quota').children,['额度']);
 });

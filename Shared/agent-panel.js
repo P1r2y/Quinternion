@@ -26,7 +26,7 @@ function b(label,icon,run,cls='icon-button'){
   const btn=el('button',cls);btn.type='button';
   btn.title=label;btn.setAttribute('aria-label',label);
   if(icon)btn.innerHTML=N.icon(icon);
-  if(!icon||cls.includes('button ')||cls==='button')btn.append(document.createTextNode(label));
+  if(!icon||cls.split(/\s+/).includes('button'))btn.append(document.createTextNode(label));
   btn.onclick=run;
   return btn;
 }
