@@ -15,6 +15,8 @@ const messages={
   'agent.limit':'内容过长，请缩小范围',
   'agent.invalid':'接口返回格式无效',
   'agent.timeout':'接口响应超时',
+  'agent.duration':'任务已达时间上限，请分段继续',
+  'agent.lookup':'检索未能完成，请指定范围或目标',
   'agent.busy':'操作正在进行，请稍后重试',
   'agent.incomplete':'回复中断，未应用改动',
   'agent.cancelled':'已停止',
@@ -35,10 +37,22 @@ const messages={
   'agent.fileRequest':'附件过大，请减少文件或缩短内容',
   'agent.storage':'本机保存失败'
 };
+const actionHints={
+  json:'格式解析失败',
+  op:'不支持的操作',
+  duplicate:'同一位置有多条改动',
+  empty:'正文内容为空',
+  unchanged:'内容未变化',
+  time:'时间格式无效'
+};
 function describe(e){
   const code=String(e?.message||e);
   const status=/^agent\.http\.(\d+)$/.exec(code)?.[1];
   if(status)return 'HTTP '+status+' · '+(['401','403'].includes(status)?'请检查密钥':status==='429'?'请求过于频繁':'请检查模型和接口');
+  if(code==='agent.action'&&typeof e?.cause==='string'){
+    if(e.cause.startsWith('op:'))return messages[code]+' · '+actionHints.op+' ('+e.cause.slice(3)+')';
+    if(Object.hasOwn(actionHints,e.cause))return messages[code]+' · '+actionHints[e.cause];
+  }
   return messages[code]||'操作失败';
 }
 function face(text,shade){
@@ -227,6 +241,7 @@ function configure(tab='account'){
         style:f.namedItem('style').value.trim().slice(0,1600),stream:f.stream.checked,enabled:true};
       const saveConfig=()=>{
         localStorage.setItem(preferences,JSON.stringify(next));
+        window.Preferences?.captureDisplay(display);
         if(old.api?.url!==next.api.url||old.model!==next.model)localStorage.removeItem(choiceKey);
         window.UserSettings?.changed(false,true);
         const opened=!old.enabled||!panel||panel.visible;
@@ -255,7 +270,15 @@ function settings(){
 async function init(){
   // Only restore preferences. Never execute a previously installed package.
   config={...defaults(),...loadSettings()};
+  displayPreferences(window.Preferences?.values);
   settings();
   if(config.enabled&&config.api?.url)activate();
 }
-export const Agent={settings,init,flush:()=>panel?.flush(),get busy(){return !!panel?.busy;},get hasWork(){return !!panel?.hasWork;},get visible(){return !!panel?.visible},back(){return !!panel?.back()},onBook(){panel?.checkBook()}};
+function displayPreferences(values){
+  if(!config||!values)return;
+  const display={...config.display,speed:values['agent.showSpeed'],context:values['agent.showContext'],tokens:values['agent.showUsage']};
+  if(config.display&&Object.keys(display).every(key=>display[key]===config.display[key]))return;
+  config={...config,display};
+  panel?.update(config,identity());
+}
+export const Agent={settings,init,displayPreferences,flush:()=>panel?.flush(),get busy(){return !!panel?.busy;},get hasWork(){return !!panel?.hasWork;},get visible(){return !!panel?.visible},back(){return !!panel?.back()},onBook(){panel?.checkBook()}};

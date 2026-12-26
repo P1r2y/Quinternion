@@ -229,7 +229,7 @@ fn operation(
             validate(text)?;
             Some(text)
         }
-        "load" | "data_load" => None,
+        "load" | "data_load" | "options_read" | "options_folder" | "options_write" | "options_image" => None,
         _ => return Err(CONFIG),
     };
     let data = matches!(action, "data_load" | "data_save");
@@ -249,6 +249,9 @@ fn operation(
         .as_ref()
         .map(PathBuf::from)
         .unwrap_or_else(|| home.clone());
+    if action.starts_with("options_") {
+        return crate::options::operation(&current, action, value);
+    }
     let dir = match action {
         "pick" => match picked {
             Some(dir) => dir,
@@ -337,6 +340,79 @@ mod tests {
         fs::create_dir(&dir).unwrap();
         test(&dir);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn wallpaper_replacements_are_verified_and_confined_to_the_active_settings_folder() {
+        use base64::{engine::general_purpose::STANDARD, Engine as _};
+        use sha2::{Digest, Sha256};
+        sandbox("wallpaper", |root| {
+            let work = root.join("work");
+            let dir = root.join("settings");
+            let call = |action: &str, value: Option<&str>| operation(&work, root, action, value, None);
+            let write = |previous: Value, content: &str, image: &str| {
+                let args = json!({"previous":previous,"content":content,"image":image}).to_string();
+                call("options_write", Some(&args))
+            };
+            let entry = |bytes: &[u8]| {
+                let name = format!("qi-bg-{}.webp", hex::encode(Sha256::digest(bytes)));
+                let content = json!({"appearance.backgroundImage":name}).to_string();
+                (name, content, STANDARD.encode(bytes))
+            };
+            let (first, one, a) = entry(b"RIFF0000WEBP-first");
+            let (second, two, b) = entry(b"RIFF0000WEBP-second");
+            assert!(call("options_image", Some("../setting.json")).is_err());
+            assert!(write(Value::Null, &one, &b).is_err());
+            assert!(!dir.join(&first).exists());
+            write(Value::Null, &one, &a).unwrap();
+            assert_eq!(call("options_image", Some(&first)).unwrap(), a);
+            assert!(write(Value::Null, &two, &b).is_err());
+            assert!(!dir.join(&second).exists());
+            fs::write(dir.join(&second), b"local file").unwrap();
+            assert!(write(json!(one), &two, &b).is_err());
+            assert_eq!(fs::read(dir.join(&second)).unwrap(), b"local file");
+            assert_eq!(fs::read_to_string(dir.join("setting.json")).unwrap(), one);
+            fs::remove_file(dir.join(&second)).unwrap();
+            write(json!(one), &two, &b).unwrap();
+            assert!(!dir.join(&first).exists());
+            fs::write(dir.join(&second), b"changed externally").unwrap();
+            assert!(call("options_image", Some(&second)).is_err());
+            write(json!(two), "{}", "").unwrap();
+            assert_eq!(fs::read(dir.join(&second)).unwrap(), b"changed externally");
+        });
+    }
+
+    #[test]
+    fn editable_settings_are_separate_and_never_overwrite_external_edits() {
+        sandbox("options", |root| {
+            let work=root.join("work");
+            let call = |action: &str, value: Option<&str>| operation(&work, root, action, value, None);
+            let protected=r#"{"version":1}"#;
+            call("save",Some(protected)).unwrap();
+            assert_eq!(call("options_read",None).unwrap()["value"],Value::Null);
+            let first=r#"{"history.perChapter":8,"appearance.transparency":30}"#;
+            let write=|previous:Value,content:&str|{
+                let args=json!({"previous":previous,"content":content}).to_string();
+                call("options_write",Some(&args))
+            };
+            write(Value::Null,first).unwrap();
+            let path=root.join("settings").join("setting.json");
+            assert_eq!(fs::read_to_string(&path).unwrap(),first);
+            assert_eq!(call("load",None).unwrap()["value"],protected);
+            assert!(write(json!(first),r#"{"agent.key":"bad"}"#).is_err());
+            fs::write(&path,"{broken").unwrap();
+            assert_eq!(write(json!(first),"{}").unwrap_err(),"settings.changed");
+            assert_eq!(call("options_read",None).unwrap()["value"],"{broken");
+            write(json!("{broken"),"{}").unwrap();
+            assert_eq!(call("options_read",None).unwrap()["value"],"{}");
+            let selected=root.join("custom");
+            fs::create_dir(&selected).unwrap();
+            operation(&work,root,"pick",Some(protected),Some(selected.clone())).unwrap();
+            assert_eq!(call("options_read",None).unwrap()["value"],Value::Null);
+            write(Value::Null,first).unwrap();
+            assert_eq!(fs::read_to_string(selected.join("setting.json")).unwrap(),first);
+            assert_eq!(fs::read_to_string(path).unwrap(),"{}");
+        });
     }
 
     #[test]

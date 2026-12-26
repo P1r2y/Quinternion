@@ -72,7 +72,33 @@
   window.addEventListener('blur',()=>{touches.clear();target=null;pinching=false;distance=0;});
   document.addEventListener('DOMContentLoaded', () => {
     $('.brand').insertAdjacentHTML('afterbegin','<button id="phone-menu" aria-label="目录" aria-expanded="false">'+N.icon('sidebar')+'</button>');
-    document.body.append($('#navigation'));
+    const nav=$('#navigation');
+    document.body.append(nav);
+    // Keep a full touch target for each stop. On the narrowest screens the
+    // last three tools share a menu, with the active one reflected in the tab.
+    const compact=matchMedia('(max-width:383px)');
+    const extra=document.createElement('button');
+    extra.className='nav-item phone-extra';
+    extra.setAttribute('aria-haspopup','menu');
+    function updateNav(){
+      const pages=Array.from(nav.querySelectorAll('[data-view]'));
+      if(!pages.length)return;
+      const more=compact.matches&&pages.length>6;
+      for(const [i,page] of pages.entries())page.hidden=more&&i>=5;
+      if(!more){extra.remove();return;}
+      const selected=pages.slice(5).find(item=>item.classList.contains('active'));
+      extra.innerHTML=selected?selected.innerHTML:N.icon('more')+'<span>更多</span>';
+      extra.classList.toggle('active',!!selected);
+      extra.setAttribute('aria-current',selected?'page':'false');
+      extra.setAttribute('aria-label',selected?selected.textContent+' · '+'更多':'更多');
+      if(extra.parentElement!==nav)nav.append(extra);
+    }
+    extra.onclick=e=>UI.context(e,Array.from(nav.querySelectorAll('[data-view][hidden]'),item=>({
+      label:item.textContent,icon:item.querySelector('svg')?.dataset.icon,run:()=>App.browse(item.dataset.view)
+    })));
+    new MutationObserver(updateNav).observe(nav,{attributeFilter:['data-active'],childList:true});
+    compact.addEventListener('change',updateNav);
+    updateNav();
     $('.sidebar').insertAdjacentHTML('beforebegin','<div id="phone-shade"></div>');
     $('#phone-menu').onclick = () => drawer(true);
     $('#phone-shade').onclick = () => drawer(false);
@@ -92,7 +118,7 @@
     $('#phone-edit').lastElementChild.onclick=()=>Writer.view && Writer.redo();
     $('#work-title').setAttribute('enterkeyhint','done');
     $('#work-title').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)e.target.blur()};
-    const syncTheme=()=>QuinternionAndroid.theme(document.documentElement.dataset.theme==='dark');
+    const syncTheme=()=>{if(!QuinternionAndroid.surface)QuinternionAndroid.theme(document.documentElement.dataset.theme==='dark');};
     new MutationObserver(syncTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
     syncTheme();
     let edge;

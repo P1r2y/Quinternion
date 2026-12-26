@@ -174,19 +174,23 @@ window.UI=(()=>{
       document.addEventListener(e,finishTurn,opts);
     window.addEventListener('resize',finishTurn,opts);
     if(chapterDirection){
-      // Switch editor state synchronously so the next keystroke always goes
-      // to the selected chapter. Never blend two pages of readable text.
-      const now=performance.now(),rapid=now-lastChapter<155;
+      // Do not composite the text layer. Subpixel translation and opacity
+      // changes are especially visible on bold text. Only move the rule.
+      const now=performance.now(),rapid=now-lastChapter<180;
       lastChapter=now;
       const enter=()=>{
         if(swap!==task||fade)return;
         clearTimeout(timeout);
-        if(!host.isConnected||document.hidden||reduced()){end();return;}
-        const offset=rapid?0:chapterDirection*4;
-        fade=host.animate([
-          {opacity:rapid ? .9 : .64,translate:'0px '+offset+'px'},
-          {opacity:1,translate:'0px 0px'}
-        ],{duration:rapid?85:155,easing:ease});
+        const cue=host.querySelector('.chapter-cue');
+        if(rapid||!cue?.isConnected||document.hidden||reduced()){end();return;}
+        // Animate the small background only. Even a transformed sibling can
+        // promote the scrolling text to a layer and change glyph antialiasing.
+        const start=chapterDirection>0?'-100%':'200%';
+        const finish=chapterDirection>0?'200%':'-100%';
+        fade=cue.animate([
+          {backgroundPositionX:start},
+          {backgroundPositionX:finish}
+        ],{duration:180,easing:'cubic-bezier(.32,0,.22,1)'});
         fade.onfinish=fade.oncancel=end;
       };
       task.done=()=>{task.waiting=false;if(!running)enter();};

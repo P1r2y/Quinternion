@@ -10,6 +10,7 @@ import android.provider.DocumentsContract.Document;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.AtomicFile;
+import android.util.Base64;
 import android.util.JsonReader;
 import android.util.JsonToken;
 import java.io.*;
@@ -28,6 +29,7 @@ import org.json.JSONObject;
 final class AgentSettings {
     static final int FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
     private static final String FILE = "Quinternion-Android.qsettings";
+    private static final String IMAGE = "appearance.backgroundImage";
     private static final String ALIAS = "quinternion.settings.v1";
     private static final int LIMIT = 4 * 1024 * 1024, IV = 12, TAG = 16;
     private static final byte[] MAGIC = {'Q','A','S',1};
@@ -200,10 +202,14 @@ final class AgentSettings {
 
     private final class Directory {
         final Uri tree;
-        final String label;
+        final String label, filename;
         final ContentResolver resolver = context.getContentResolver();
         Directory(Uri tree, String label) {
+            this(tree, label, FILE);
+        }
+        Directory(Uri tree, String label, String filename) {
             this.tree = tree;
+            this.filename = filename;
             this.label = tree == null ? home().getAbsolutePath() : label;
         }
         JSONObject info() throws Exception {
@@ -217,8 +223,8 @@ final class AgentSettings {
                     Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE}, null, null, null)) {
                 if (rows == null || rows.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING)) throw storage();
                 while (rows.moveToNext()) {
-                    if (!FILE.equalsIgnoreCase(rows.getString(1))) continue;
-                    if (found != null || !FILE.equals(rows.getString(1)) ||
+                    if (!filename.equalsIgnoreCase(rows.getString(1))) continue;
+                    if (found != null || !filename.equals(rows.getString(1)) ||
                         Document.MIME_TYPE_DIR.equals(rows.getString(2))) throw storage();
                     found = DocumentsContract.buildDocumentUriUsingTree(tree, rows.getString(0));
                 }
@@ -226,15 +232,18 @@ final class AgentSettings {
             return found;
         }
         byte[] bytes(Uri target) throws Exception {
-            int limit = LIMIT + MAGIC.length + IV + TAG;
-            if (tree == null) return readLocal(new File(home(), FILE), limit);
+            int limit = filename.equals(FILE) ? LIMIT + MAGIC.length + IV + TAG :
+                filename.endsWith(".webp") ? LIMIT : 128*1024;
+            if (tree == null) return readLocal(new File(home(), filename), limit);
             return target == null ? null : read(resolver.openInputStream(target), limit);
         }
         void write(Uri target, byte[] data, byte[] prior) throws Exception {
-            if (tree == null) { writeLocal(new File(home(), FILE), data); return; }
+            if (tree == null) { writeLocal(new File(home(), filename), data); return; }
             if (target == null) {
                 Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-                target = DocumentsContract.createDocument(resolver, parent, "application/octet-stream", FILE);
+                String mime = filename.equals(FILE) ? "application/octet-stream" :
+                    filename.endsWith(".webp") ? "image/webp" : "application/json";
+                target = DocumentsContract.createDocument(resolver, parent, mime, filename);
                 if (target == null || !target.equals(find()) || bytes(target).length != 0) throw storage();
             } else if (!target.equals(find()) || !Arrays.equals(prior, bytes(target))) throw storage();
             try {
@@ -254,6 +263,37 @@ final class AgentSettings {
                 out.write(data);
             }
         }
+    }
+
+    private Directory picture(Directory base, String name) throws Exception {
+        if (!name.matches("qi-bg-[0-9a-f]{64}\\.webp")) throw config();
+        return new Directory(base.tree, base.label, name);
+    }
+    private byte[] pictureBytes(Directory image, Uri target) throws Exception {
+        byte[] bytes = image.bytes(target);
+        if (bytes != null && !ImageCache.valid(bytes, image.filename.substring(6, 70))) throw storage();
+        return bytes;
+    }
+    // Only a verified app-generated WebP may be removed. An unrelated or
+    // externally replaced file in the user's selected folder stays intact.
+    private void retire(Directory base, String name) {
+        if (name.isEmpty()) return;
+        try {
+            Directory image = picture(base, name);
+            Uri uri = image.find();
+            if (pictureBytes(image, uri) == null) return;
+            if (base.tree == null) new AtomicFile(new File(home(), name)).delete();
+            else if (uri != null && uri.equals(image.find())) DocumentsContract.deleteDocument(image.resolver, uri);
+        } catch (Exception ignored) {}
+    }
+    private boolean prepare(Directory image, String data) throws Exception {
+        Uri target = image.find();
+        if (pictureBytes(image, target) != null) return false;
+        if (data.length() > (LIMIT + 2) / 3 * 4) throw config();
+        byte[] bytes = Base64.decode(data, Base64.NO_WRAP);
+        if (!ImageCache.valid(bytes, image.filename.substring(6, 70))) throw config();
+        image.write(target, bytes, null);
+        return true;
     }
 
     private Directory current() throws Exception {
@@ -295,6 +335,47 @@ final class AgentSettings {
             return info.toString();
         }
         Directory old = current();
+        if ("options_image".equals(action)) {
+            Directory image = picture(old, args.getString("value"));
+            byte[] bytes = pictureBytes(image, image.find());
+            return bytes == null ? "null" : JSONObject.quote(Base64.encodeToString(bytes, Base64.NO_WRAP));
+        }
+        if ("options_read".equals(action) || "options_write".equals(action)) {
+            Directory directory=new Directory(old.tree,old.label,"setting.json");
+            Uri target=directory.find();
+            byte[] previous=directory.bytes(target);
+            String text=previous==null?null:new String(previous,StandardCharsets.UTF_8);
+            if ("options_write".equals(action)) {
+                JSONObject request=new JSONObject(args.getString("value"));
+                Object expected=request.get("previous");
+                if (text==null?expected!=JSONObject.NULL:!text.equals(expected)) throw new Cloud.Failure("settings.changed");
+                String prior="";
+                if(text!=null)try{prior=new JSONObject(text).optString(IMAGE,"");}catch(Exception ignored){}
+                text=request.getString("content");
+                byte[] data=text.getBytes(StandardCharsets.UTF_8);
+                if (data.length>128*1024) throw config();
+                JSONObject options=new JSONObject(text);
+                for(java.util.Iterator<String> it=options.keys();it.hasNext();){
+                    if(!it.next().matches("appearance\\.(theme|colors|transparency|backgroundImage|imageOpacity|uiFont)|editor\\.(fontFamily|fontSize|lineHeight|measure|minimap)|backup\\.(format|include|history|perChapter|historyMB)|history\\.(perChapter|maxMB|intervalMinutes|backupCopies)|agent\\.(showSpeed|showContext|showUsage)|ui\\.(scale|language)"))throw config();
+                }
+                String name=options.optString(IMAGE,"");
+                Directory image=name.isEmpty()?null:picture(old,name);
+                boolean changing=!prior.equals(name);
+                boolean created=image!=null && (changing || request.has("image")) &&
+                    prepare(image,request.optString("image",""));
+                try{
+                    if(!Arrays.equals(data,previous)){
+                        if(created && !Arrays.equals(previous,directory.bytes(directory.find())))throw new Cloud.Failure("settings.changed");
+                        directory.write(target,data,previous);
+                    }
+                }catch(Exception e){
+                    if(created && Arrays.equals(previous,directory.bytes(directory.find())))retire(old,name);
+                    throw e;
+                }
+                if(changing)retire(old,prior);
+            }
+            return new JSONObject().put("value",text==null?JSONObject.NULL:text).toString();
+        }
         if ("load".equals(action)) {
             String value = open(old.bytes(old.find()), MAGIC);
             if (value == null && old.tree != null) throw storage();

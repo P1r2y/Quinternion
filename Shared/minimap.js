@@ -90,6 +90,7 @@ class Overview {
   }
   toggle(){
     this.enabled=!this.enabled;
+    window.Preferences?.set('editor.minimap',this.enabled);
     localStorage.setItem(pref,this.enabled?'yes':'no');window.UserSettings?.changed();
     this.show();
   }

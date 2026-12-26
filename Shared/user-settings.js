@@ -164,9 +164,11 @@ function storageDialog(){
     try{
       await App.flush();
       await window.Agent?.flush();
+      await window.Preferences?.flush();
       await store.flush();
       const result=await store.choose(action);
       if(result.cancelled)return;
+      await window.Preferences?.refresh(true,true);
       warning=false;
       if(result.restored){
         sessionStorage.setItem('qi-show-settings','1');

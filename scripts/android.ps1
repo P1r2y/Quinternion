@@ -39,7 +39,7 @@ try {
         Invoke-QuinternionBuildStep node scripts/frontend.cjs --phone
     }
     $source=Join-Path $root 'Tclear_/phone-dist'
-    $files='styles.css','ui.css','workspace.css','locale.js','core.js','ui.js','store.js','calendar.js','graph.js','graph-renderer.js','maps.js','dock.js','app.js'
+    $files='styles.css','ui.css','workspace.css','layout.css','locale.js','core.js','ui.js','store.js','calendar.js','graph.js','graph-renderer.js','maps.js','dock.js','app.js'
     foreach ($name in $files) { Copy-Item -LiteralPath (Join-Path $source $name) -Destination $web }
     if($UiPreview){foreach($name in @('preview.css','preview.js')){Copy-Item -LiteralPath (Join-Path $source $name) -Destination $web}}
     Copy-Item -LiteralPath "$source/assets" -Destination "$web/assets" -Recurse

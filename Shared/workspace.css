@@ -68,9 +68,11 @@ input[type="range"],input[type="checkbox"]{accent-color:var(--ink)}
  content:"";position:absolute;height:3px;bottom:-1px;left:32%;width:36%;background:var(--ink);
  border-radius:1px;pointer-events:none;opacity:0
 }
-#navigation .nav-item.active:after,.tree-item.active:before{opacity:1}
+#navigation .nav-item.active:after{opacity:1}
 @media(prefers-reduced-motion:no-preference){
- #navigation .nav-item:after,.tree-item:before{transition:opacity .138s ease-out}
+ #navigation .nav-item:after{transition:opacity .138s ease-out}
+ /* Animate only the two-pixel mark, without promoting the text to a layer. */
+ .tree-item:before{transition:background-size var(--motion) var(--ease)}
 }
 #navigation .nav-item{
  position:relative;height:100%;padding:0;display:flex;align-items:center;justify-content:center;
@@ -111,12 +113,13 @@ input[type="range"],input[type="checkbox"]{accent-color:var(--ink)}
 .tree-item .tree-name{line-height:22px}
 
 .tree-item .icon-button,.tree-item .icon{width:18px;height:18px;flex:none}
-.tree-item.active{background:var(--accent-soft);color:var(--ink);font-weight:500}
+.tree-item.active{background:var(--accent-soft);color:var(--ink);font-weight:inherit}
 .tree-item .row-count{display:none;flex:none;font:11px var(--round);color:var(--muted);font-variant-numeric:tabular-nums}
 .tree-item:is(:hover,.active):not(.edited-by) .row-count:not(:empty){display:block}
-.tree-item.active .row-number{color:var(--ink);font-weight:600}
+.tree-item.active .row-number{color:var(--ink)}
 .tree-item{position:relative}
-.tree-item:before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:linear-gradient(var(--ink),var(--ink)) center/2px 42% no-repeat;opacity:0;pointer-events:none}
+.tree-item:before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:linear-gradient(var(--ink),var(--ink)) center/2px 0 no-repeat;pointer-events:none}
+.tree-item.active:before{background-size:2px 42%}
 .sidebar-bottom{padding:10px 0 0;margin:0 3px;border-top:1px solid var(--line)}
 .sidebar .bottom-tools{display:flex;justify-content:space-between;gap:4px;padding:0}
 .sidebar .bottom-tools .icon-button{width:33px;height:33px}
@@ -421,18 +424,22 @@ body:has(#opening:not([hidden])) .brand{visibility:hidden}
 }
 .dock-pane[data-pane="write"] .chapter-title:focus{border-color:var(--edge)}
 .writer-host{container-type:size}
-.draft-surface{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);flex:1;min-height:0;min-width:0}
+.draft-surface{position:relative;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);flex:1;min-height:0;min-width:0}
+.chapter-cue{
+ position:absolute;z-index:1;left:0;top:-4px;width:min(88px,30%);height:2px;
+ contain:strict;pointer-events:none;color:color-mix(in srgb,var(--ink) 42%,transparent);
+ background:linear-gradient(90deg,transparent,currentColor 28%,currentColor 72%,transparent) -100% 0/50% 100% no-repeat
+}
 .draft-surface>#writer,.draft-surface>#rendered{grid-area:1/1;min-width:0}
 .draft-surface>#writer.reading{visibility:hidden;pointer-events:none}
 #settings-location{min-width:0;overflow-wrap:anywhere;padding:11px 13px;border-radius:8px;background:var(--hover);font:14px/1.7 var(--round);user-select:text}
 #settings-message:not(:empty){display:block;margin-top:12px;font-size:14px;line-height:1.6;color:var(--muted)}
-.preferences :is(.profile-path,.image-cache) .button{max-width:100%;min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
-.preferences #update-status{display:block;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
-.preferences #update-status:empty{display:none}
+.settings-workspace :is(.profile-path,.image-cache) .button{max-width:100%;min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.settings-workspace #update-status{display:block;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.settings-workspace #update-status:empty{display:none}
 #update-notes{max-height:45vh;overflow:auto;line-height:1.7;overflow-wrap:anywhere}
 #update-notes p{white-space:pre-line;margin:.4em 0 1em}
 #install-status{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
-html[lang=en] .preferences{--rail:86px}
 html[lang=en] .nav-item{letter-spacing:0}
 /* Give each English label its own width instead of eight equal CJK cells. */
 html[lang=en] .titlebar #navigation{display:flex;gap:0}
@@ -449,8 +456,6 @@ html[lang=en] .section-caption>span{min-width:0;overflow:hidden;text-overflow:el
 html[lang=en] .format-tabs button{white-space:nowrap}
 html[lang=en] .settings-row .button{white-space:nowrap}
 @media(max-width:540px){
-  html[lang=en] .modal .preferences{--rail:70px}
-  html[lang=en] .modal .preferences .settings-row{font-size:12px}
 }
 .writer-host .cm-editor .cm-content{padding-bottom:clamp(86px,26cqh,240px);min-height:100%}
 .writer-host .cm-line.cm-activeLine{position:relative;background:none}
@@ -918,39 +923,8 @@ img[data-picture]:not([src]){display:block;padding:10px;background:var(--hover);
 }
 
 /* Shared form surfaces. Native fields own validation and range semantics. */
-.modal:has(.preferences) .modal-body{padding-block:4px 10px}
-.preferences{--rail:66px;--number:46px;--end:28px}
-.modal .preferences .settings-row{
-  display:flex;align-items:center;justify-content:space-between;gap:10px;
-  min-height:49px;padding:7px 0;font:13px/1.4 var(--round);color:var(--ink)
-}
-.preferences .settings-row>:is(label,span){flex:none;white-space:nowrap}
-.modal .preferences .slider-row{
-  display:grid;grid-template-columns:var(--rail) minmax(0,1fr) var(--number) var(--end);
-  min-height:45px;padding-block:4px
-}
-.modal .slider-row output{min-width:0;text-align:right;font:13px/1 var(--round);font-variant-numeric:tabular-nums;color:var(--muted)}
-.modal .slider-row:focus-within output{color:var(--ink)}
-.modal .slider-row .icon-button{width:var(--end);height:28px;justify-self:end;color:var(--muted)}
-.modal .preferences .font-row{border:0;padding-bottom:4px}
-.preferences #font-preview{
-  display:block;width:100%;height:54px;padding:0 12px;margin:3px 0 6px;
-  background:var(--hover);line-height:54px;border-radius:8px
-}
-.preferences .appearance,.import-actions{display:flex;align-items:center;gap:6px}
-.preferences .appearance{position:relative;isolation:isolate;background:var(--hover);padding:3px;gap:0;border-radius:9px}
-.appearance button{width:35px;height:26px;display:grid;place-items:center;color:var(--muted);border-radius:6px}
-.appearance button[aria-pressed=true]{color:var(--ink)}
-.appearance:before{
-  content:"";position:absolute;inset:3px auto 3px 3px;width:calc(50% - 3px);background:var(--pop);
-  border-radius:6px;box-shadow:0 1px 3px #0002,0 0 0 1px var(--line);z-index:-1
-}
-.appearance:has([data-theme-pick=dark][aria-pressed=true]):before{transform:translateX(100%)}
-.preferences .button,.pick-panel .button{display:inline-flex;justify-content:center;align-items:center;gap:6px;min-height:31px;border:0;border-radius:7px;padding:0 13px;font:13px var(--round);color:var(--ink);background:var(--hover)}
-.preferences .button:hover,.pick-panel .button:hover{background:var(--accent-soft)}
-.preferences .button .icon{width:15px;height:15px}
-.preferences .backup-row .button{min-width:66px}
-.modal .preferences .slider-row input[type=range]{width:100%;max-width:none;min-width:0}
+.pick-panel .button{display:inline-flex;justify-content:center;align-items:center;gap:6px;min-height:31px;border:0;border-radius:7px;padding:0 13px;font:13px var(--round);color:var(--ink);background:var(--hover)}
+.pick-panel .button:hover{background:var(--accent-soft)}
 body input[type=range]:not([hidden]){
   -webkit-appearance:none;appearance:none;display:block;min-width:0;padding:0;margin:0;
   border:0;border-radius:6px;background:transparent;box-shadow:none;height:30px;
@@ -1004,10 +978,7 @@ button.pick-trigger,.live-tool button.pick-trigger{
 /* Toolbar overflow clips any focus ring drawn outside the trigger. */
 button.pick-trigger:focus-visible{outline:1px solid var(--muted);outline-offset:-1px}
 .pick-panel,.pane-bar,.context-menu{font-synthesis:none}
-.preferences .font-row .pick-trigger{width:calc(100% - var(--rail) - 10px)}
-.preferences [data-field=font-family]{font-family:var(--content-font)}
-.preferences .font-row + .font-row{padding-top:2px;min-height:40px}
-.preferences [data-field=backup-interval]{margin-left:auto;width:112px}
+.settings-workspace [data-field=font-family]{font-family:var(--content-font)}
 .pane-bar .pick-trigger{height:28px;max-width:clamp(85px,17cqw,192px);border-color:transparent;background:var(--hover);font-size:13px}
 .agent-tools button.pick-trigger{font-size:13px}
 .pane-bar .pick-trigger:is(:hover,[aria-expanded=true]){background:var(--accent-soft)}
@@ -1040,7 +1011,7 @@ button.pick-trigger:focus-visible{outline:1px solid var(--muted);outline-offset:
 .colour-line input{flex:1;min-width:0}
 .colour-line .button{flex:none}
 @media(prefers-reduced-motion:no-preference){
-  .appearance:before,.pick-trigger .icon{transition:transform .21s var(--ease)}
+  .pick-trigger .icon{transition:transform .21s var(--ease)}
   input[type=range]::-webkit-slider-thumb{transition:box-shadow .16s,transform .14s var(--ease)}
   .pick-panel .pick-option{transition:background-color .1s var(--ease)}
 }

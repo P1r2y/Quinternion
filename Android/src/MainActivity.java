@@ -51,6 +51,7 @@ public final class MainActivity extends Activity {
     private FrameLayout root;
     private ValueCallback<Uri[]> picker;
     private String output;
+    private boolean outputBinary;
     private int outputId;
     private volatile boolean closed;
 
@@ -61,6 +62,8 @@ public final class MainActivity extends Activity {
         lan=new Lan((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE)!=0);
         links.allowCoreThreadTimeOut(true);
         root = new FrameLayout(this);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+        getWindow().setFormat(android.graphics.PixelFormat.TRANSLUCENT);
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         web = new WebView(this) {
             @Override public InputConnection onCreateInputConnection(EditorInfo info) {
@@ -73,6 +76,10 @@ public final class MainActivity extends Activity {
             }
         };
         web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        // Set the compositor background once, before the first navigation.
+        // The page owns opaque colors; switching WebView from an opaque color
+        // to transparent after navigation leaves the old color on some builds.
+        web.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         root.addView(web);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
@@ -165,8 +172,6 @@ public final class MainActivity extends Activity {
 
     private void theme(boolean dark) {
         int color = dark ? 0xff1f1f1e : 0xfffefdfb;
-        root.setBackgroundColor(color);
-        web.setBackgroundColor(color);
         getWindow().setStatusBarColor(color);
         getWindow().setNavigationBarColor(color);
         getWindow().getDecorView().setSystemUiVisibility(dark ? 0 :
@@ -233,6 +238,19 @@ public final class MainActivity extends Activity {
         }
         @JavascriptInterface public void theme(boolean dark) {
             runOnUiThread(() -> { if (!closed) MainActivity.this.theme(dark); });
+        }
+        @JavascriptInterface public void surface(boolean dark, boolean transparent, String background) {
+            if(background==null||!background.matches("#[a-fA-F0-9]{6}"))return;
+            runOnUiThread(()->{
+                if(closed)return;
+                MainActivity.this.theme(dark);
+                int flag=android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER;
+                if(transparent)getWindow().addFlags(flag);else getWindow().clearFlags(flag);
+                int color=android.graphics.Color.parseColor(background);
+                getWindow().setStatusBarColor(color);
+                getWindow().setNavigationBarColor(color);
+                root.invalidate();
+            });
         }
         @JavascriptInterface public void invoke(int id, String command, String json) {
             if (closed) return;
@@ -311,7 +329,8 @@ public final class MainActivity extends Activity {
                     else if ("update_install".equals(command)) {updates.install();reply(id,"ok",true);}
                     else if ("save".equals(command)) {
                         String content = args.getString("content"), filename = args.getString("filename");
-                        runOnUiThread(() -> saveAs(id, filename, content));
+                        boolean binary="qbook".equals(args.optString("type"));
+                        runOnUiThread(() -> saveAs(id, filename, content, binary));
                     } else if ("cloud_seal".equals(command)) reply(id, cloud.seal(args), true);
                     else if ("cloud_request".equals(command)) reply(id, cloud.request(args), true);
                     else reply(id, "不支持的操作", false);
@@ -330,13 +349,14 @@ public final class MainActivity extends Activity {
             startActivityForResult(i,EXPORT_FILE);
         }catch(RuntimeException e){exporting=null;reply(id,"agent.file",false);}
     }
-    private void saveAs(int id, String filename, String content) {
+    private void saveAs(int id, String filename, String content, boolean binary) {
         if (closed) return;
         if (output != null) { reply(id, "正在导出", false); return; }
         output = content;
+        outputBinary=binary;
         outputId = id;
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(filename.endsWith(".json") ? "application/json" :
+            .setType(binary ? "application/octet-stream" : filename.endsWith(".json") ? "application/json" :
                 filename.endsWith(".md") ? "text/markdown" : "text/plain")
             .putExtra(Intent.EXTRA_TITLE, filename);
         try { startActivityForResult(intent, SAVE); }
@@ -379,13 +399,20 @@ public final class MainActivity extends Activity {
         }
         if (request == SAVE && output != null) {
             String text = output;
+            boolean binary=outputBinary;
             int id = outputId;
             output = null;
             if (!valid) { reply(id, "false", true); return; }
             run(id, () -> {
-                try (Writer stream = new OutputStreamWriter(getContentResolver().openOutputStream(uri,"wt"),
-                                                             StandardCharsets.UTF_8)) {
-                    stream.write(text);
+                try (OutputStream stream=getContentResolver().openOutputStream(uri,"wt")) {
+                    if(stream==null)throw new IOException();
+                    if(binary){
+                        for(int i=0;i<text.length();i+=65536)
+                            stream.write(android.util.Base64.decode(text.substring(i,Math.min(i+65536,text.length())),android.util.Base64.NO_WRAP));
+                    }else{
+                        Writer writer=new OutputStreamWriter(stream,StandardCharsets.UTF_8);
+                        writer.write(text);writer.flush();
+                    }
                 } catch (Exception e) { reply(id, "导出失败", false); return; }
                 reply(id, "true", true);
             });

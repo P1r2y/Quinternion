@@ -17,6 +17,7 @@ function apply(percent) {
 }
 function set(value,remember=true) {
   zoom=Math.max(min,Math.min(max,Math.round((Number(value)||100)/5)*5));
+  if(remember)window.Preferences?.set('ui.scale',zoom);
   const slider=document.getElementById('ui-scale');
   if(slider) {
     slider.value=zoom;Controls.sync(slider);
@@ -28,16 +29,6 @@ function set(value,remember=true) {
     if(remember)try{localStorage.setItem('ui-scale',String(zoom));window.UserSettings?.changed();}catch{}
     App.resizeWriting();
   });
-}
-function settings(){
-  const row=document.createElement('div');row.className='settings-row scale-row slider-row';
-  row.innerHTML='<span>界面</span><input type="range" min="'+min+'" max="'+max+'" step="5" id="ui-scale" aria-label="界面缩放">'+
-    '<output id="ui-ratio" for="ui-scale"></output><button class="icon-button" aria-label="复位" data-tip="复位">'+N.icon('restore')+'</button>';
-  document.querySelector('#ui-font').closest('.settings-row').before(row);
-  row.querySelector('input').value=zoom;
-  row.querySelector('output').textContent=zoom+'%';
-  row.querySelector('input').oninput=e=>set(e.target.value);
-  row.querySelector('button').onclick=()=>set(100);
 }
 window.addEventListener('DOMContentLoaded',()=>{
   set(localStorage.getItem('ui-scale')||100,false);
@@ -52,4 +43,4 @@ window.addEventListener('DOMContentLoaded',()=>{
     if(Math.abs(physical-vp.width*vp.scale)>2)apply(zoom);
   });
 });
-export const Scaling={settings,restore:()=>set(localStorage.getItem('ui-scale')||100,false)};
+export const Scaling={set,restore:()=>set(localStorage.getItem('ui-scale')||100,false)};

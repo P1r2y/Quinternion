@@ -2,7 +2,7 @@ const fs=require('node:fs/promises'),path=require('node:path');
 const root=path.resolve(__dirname,'..');
 const shared=path.join(root,'Shared');
 const locales=require('./localize.cjs');
-const files=['index.html','styles.css','ui.css','workspace.css','core.js','ui.js','store.js','calendar.js','graph.js','graph-renderer.js','maps.js','dock.js','app.js'];
+const files=['index.html','styles.css','ui.css','workspace.css','layout.css','core.js','ui.js','store.js','calendar.js','graph.js','graph-renderer.js','maps.js','dock.js','app.js'];
 (async()=>{
   const study=process.argv.includes('--ui-preview');
   const phone=process.argv.includes('--phone');
@@ -54,6 +54,8 @@ const files=['index.html','styles.css','ui.css','workspace.css','core.js','ui.js
     plugins:[locales.plugin],banner:{js:"globalThis.__qiEnglish=location.search==='?en';"},
     legalComments:'eof',metafile:true
   });
+  await build.build({absWorkingDir:root,entryPoints:[path.join(shared,'backup-worker.js')],bundle:true,
+    format:'iife',target:'es2022',minify:true,outfile:path.join(out,'assets/backup-worker.js'),legalComments:'eof'});
   const katex=path.join(root,'node_modules/katex/dist');
   const css=(await fs.readFile(path.join(katex,'katex.min.css'),'utf8')).replace(/(format\(["']?woff2["']?\))[^;}]+/g,'$1');
   await fs.writeFile(path.join(out,'assets/katex.css'),css);

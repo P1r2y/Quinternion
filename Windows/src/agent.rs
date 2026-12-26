@@ -103,8 +103,11 @@ async fn transmit(
         }
         req
     };
+    // A generation can be actively streaming long after the old two-minute
+    // deadline. The renderer cancels stalled jobs separately via agent_cancel.
+    let generation = input.kind != "search" && input.meta.is_empty();
     let mut response = request
-        .timeout(Duration::from_secs(120))
+        .timeout(Duration::from_secs(if generation { 15 * 60 } else { 120 }))
         .send()
         .await
         .map_err(|e| {
@@ -117,17 +120,19 @@ async fn transmit(
     if !response.status().is_success() {
         return Err(format!("agent.http.{}", response.status().as_u16()));
     }
-    let stream = input.kind != "search" && input.meta.is_empty();
     let mut data = Vec::new();
     let mut cursor = 0;
     let mut tick = Instant::now();
-    let limit = 2 * 1024 * 1024;
-    while let Some(chunk) = response.chunk().await.map_err(|_| "agent.network")? {
+    // SSE framing and output-item snapshots can dwarf the actual answer.
+    let limit = (if generation { 8 } else { 2 }) * 1024 * 1024;
+    while let Some(chunk) = response.chunk().await.map_err(|e| {
+        if e.is_timeout() { "agent.timeout" } else { "agent.network" }
+    })? {
         if data.len() + chunk.len() > limit {
             return Err("agent.limit".into());
         }
         data.extend_from_slice(&chunk);
-        if stream && tick.elapsed() >= Duration::from_millis(45) {
+        if generation && tick.elapsed() >= Duration::from_millis(45) {
             let bytes = &data[cursor..];
             let valid = match std::str::from_utf8(bytes) {
                 Ok(s) => s,

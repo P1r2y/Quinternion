@@ -9,7 +9,7 @@ import {choiceKey} from './user-settings.js';
 import {activity,disclosure,countLabel,scopeSummary,changeCapsule,changeCounts,counter,diffRow} from './agent-activity.js';
 import {permissions,permits,allowedOps,checkAccess,editRights} from './agent-permissions.js';
 import {replyView} from './agent-reply.js';
-import {request,quotaWindows,openSource} from './agent-transport.js';
+import {request,quotaWindows,openSource,watchRun} from './agent-transport.js';
 import {views} from './agent-tools.js';
 import {includeNamed} from './agent-targets.js';
 import {captureContext,lookup,readBook,bookId,plan,showDraft} from './agent-actions.js';
@@ -371,6 +371,10 @@ export function createPanel(cfg,person,{describe,settings,profile}){
     if(record.reply)turn.result.append(desk.download(t,turn,record.reply,persist));
     copyReply(turn);
     if(record.files?.length)desk.pills(turn.question,record.files.filter(fileRecord));
+    if(record===t.records.at(-1)&&['running','failed'].includes(record.state)&&record.provider===cfg.api.url){
+      const saved=record.retryFiles||record.files||[];
+      if(Array.isArray(saved)&&saved.every(fileRecord))retryButton(t,turn,saved);
+    }
     return turn;
   }
   function choices(){
@@ -767,9 +771,9 @@ export function createPanel(cfg,person,{describe,settings,profile}){
       visibleChange(t);
     }
   }
-  function offer(t,turn,snap,actions,auto,manual=false){
+  function offer(t,turn,snap,actions,auto,manual=false,prepared){
     if(!allows(t,actions,manual))throw Error('agent.permission');
-    const proposed=plan(snap,actions);
+    const proposed=prepared||plan(snap,actions);
     if(App.ui.chapter!==snap.chapter?.id||busy()||App.busy||$('.modal'))auto=false;
     if(proposed.steps.some(s=>s.kind==='chapters'&&s.id!==snap.chapter?.id&&s.body&&!snap.exposed.has('chapters/'+s.id)))auto=false;
     const names=proposed.steps.map(step=>{
@@ -800,7 +804,7 @@ export function createPanel(cfg,person,{describe,settings,profile}){
     // Invalidate the job before invoking cancellation callbacks. Neither a
     // pending worker message nor a late native completion can now apply edits.
     t.job=null;
-    clearTimeout(job.deadline);job.controller.abort();
+    job.controller.abort();
     job.worker.onmessage=job.worker.onerror=null;job.worker.terminate();
     cancelAnimationFrame(job.paint);
     if(state!=='done'&&job.pending?.reply)job.turn.reply(job.pending.reply,[]);
@@ -815,11 +819,12 @@ export function createPanel(cfg,person,{describe,settings,profile}){
     const data=completion(job,state);
     const item=job.turn.record;
     item.state=state;
+    if(state!=='failed')delete item.retryFiles;
     if(state!=='done'&&job.pending?.reply)item.reply=job.pending.reply;
     if(state==='done')item.data=data;
     copyReply(job.turn);
     item.activity=job.turn.activity.snapshot();
-    job.pending=job.draft=job.snap=job.context=null;
+    job.pending=job.draft=job.snap=job.context=job.prepared=null;
     // A replacement turn is appended synchronously and saved with this one.
     if(state!=='steered')persist(t,true);
     if(state==='done'){job.turn.data=data;metrics(job.turn);}
@@ -833,16 +838,20 @@ export function createPanel(cfg,person,{describe,settings,profile}){
   }
   function failed(t,job,reason){
     if(t.job!==job)return;
-    settle(t,job,'failed');
-    job.turn.status.textContent=job.attachments.length&&/^agent\.http\.(400|413|415|422)$/.test(reason.message)?
+    const {turn}=job;
+    turn.status.textContent=job.attachments.length&&/^agent\.http\.(400|413|415|422)$/.test(reason?.message||reason)?
       '接口未接受附件，请检查模型和文件大小':describe(reason);
-    const failedMessage=job.message,failedFiles=job.attachments;
+    turn.record.info=turn.status.textContent;
+    settle(t,job,'failed');
+    retryButton(t,turn,job.attachments);
+  }
+  function retryButton(t,turn,files){
     const again=b('重试',null,()=>{
-      if(t===thread&&!t.job&&!t.applying&&!t.proposal){
-        if(submit(failedMessage,failedFiles))again.remove();
+      if(t===thread&&!t.job&&!t.applying&&!t.proposal&&turn.record.provider===cfg.api.url){
+        if(submit(turn.record.message,files))again.remove();
       }
     },'button');
-    job.turn.result.append(again);visibleChange(t);
+    turn.result.append(again);
   }
   function progress(t,job,data){
     job.pending=data;
@@ -870,6 +879,23 @@ export function createPanel(cfg,person,{describe,settings,profile}){
     if(t.job!==job||checkBook())return;
     const {worker,controller,turn,snap}=job;
     try{
+      job.touch();
+      if(msg.type==='recovery'){
+        // Reissued requests may return a different proposal. Always review
+        // recovered changes, even in automatic mode.
+        if(msg.reason!=='finish')job.requireReview=true;
+        job.called=false;
+        cancelAnimationFrame(job.paint);job.paint=0;
+        job.draft=null;
+        if(job.pending)job.pending.draft=null;
+        turn.draft.textContent='';
+        if(t===thread)previewOff();
+        const label=msg.reason==='repair'?'正在校正操作格式':msg.reason==='finish'?'正在整理检索结果':
+          msg.reason==='stream'?'回复中断，正在重试':'连接中断，正在重试';
+        turn.activity.write('model'+job.calls,'clock',label);
+        if(following(t))roll(log);
+        return;
+      }
       if(msg.type==='usage'){job.usage=msg.usage;job.lastUsage=msg.last;return;}
       if((msg.type==='progress'||msg.type==='activity'||msg.type==='result')&&job.called){
         turn.activity.write('model'+job.calls,'clock','已请求模型');
@@ -891,11 +917,16 @@ export function createPanel(cfg,person,{describe,settings,profile}){
         }
         progress(t,job,msg);return;
       }
-      if(msg.type==='error')throw Error(msg.code);
+      if(msg.type==='error')throw Error(msg.code,msg.detail?{cause:msg.detail}:undefined);
       if(msg.type==='request'){
         const {kind,body}=msg;
         let value;
-        if(kind==='history'){
+        if(kind==='validate'){
+          checkAccess(job.policy,body);
+          checkAccess(t,body);
+          job.prepared=plan(snap,body);
+          value=true;
+        }else if(kind==='history'){
           turn.activity.write('history'+job.calls,'history','正在查找历史消息',true);
           value=await recall(t,job,body);
           if(t.job!==job||checkBook())return;
@@ -930,7 +961,7 @@ export function createPanel(cfg,person,{describe,settings,profile}){
           }
           if(following(t))roll(log);
           value=await request(service,body,controller.signal,kind==='search'?null:chunk=>{
-            if(t.job===job)worker.postMessage({type:'delta',value:chunk});
+            if(t.job===job){job.touch();worker.postMessage({type:'delta',value:chunk});}
           });
         }
         if(t.job===job){
@@ -954,7 +985,7 @@ export function createPanel(cfg,person,{describe,settings,profile}){
       turn.status.textContent='';
       sourcesFor(turn,sources);
       if(actions.length&&job.mode!=='ask'){
-        offer(t,turn,snap,actions,t.mode==='auto'&&job.mode==='auto'&&!job.web&&!job.refs.size&&!job.requireReview);
+        offer(t,turn,snap,actions,t.mode==='auto'&&job.mode==='auto'&&!job.web&&!job.refs.size&&!job.requireReview,false,job.prepared);
       }else if(reply&&!msg.refused){
         turn.record.insertable=true;
         insertion(t,turn,reply);
@@ -964,7 +995,15 @@ export function createPanel(cfg,person,{describe,settings,profile}){
       if(t===thread&&opened&&t.proposal)showPlan(t.proposal);
       if(follow)roll(log);
       scheduleQuota();
-    }catch(e){failed(t,job,e);}
+    }catch(e){
+      if(t.job!==job)return;
+      const code=String(e?.message||e);
+      // Only requests that have not applied any change can be reissued.
+      if(msg.type==='request'&&['chat','responses','search','read','validate'].includes(msg.kind)&&
+         /^agent\.(?:[a-z]+|http\.\d{3})$/.test(code)){
+        worker.postMessage({type:'failed',code,detail:typeof e.cause==='string'?e.cause:undefined});
+      }else failed(t,job,e);
+    }
   }
   async function recall(t,job,query){
     const provider=job.provider;
@@ -1013,6 +1052,7 @@ export function createPanel(cfg,person,{describe,settings,profile}){
     if(prior)settle(t,prior,'steered');
     const turn=begin(t,message,context);
     turn.record.files=added;
+    if(prior&&attachments.length!==added.length)turn.record.retryFiles=attachments;
     if(added.length)desk.pills(turn.question,added);
     if(prior){
       turn.activity.write('steer','turn','已接收补充要求');
@@ -1022,13 +1062,13 @@ export function createPanel(cfg,person,{describe,settings,profile}){
       controller:new AbortController(),turn,worker,message,snap,context,mode:policy.mode,web:t.web&&policy.rights.web,
       before,origin,provider:cfg.api.url,requireReview:!!(prior&&(prior.web||prior.refs.size||prior.requireReview)),
       started:performance.now(),calls:0,model:t.model,effort:t.effort,fast:t.fast};
-    job.deadline=setTimeout(()=>failed(t,job,Error('agent.timeout')),180000);
+    job.touch=watchRun(job.controller.signal,e=>failed(t,job,e));
     worker.onmessage=({data})=>execute(t,job,data);
     worker.onerror=e=>{e.preventDefault();failed(t,job,Error('agent.invalid'));};
     // The just-displayed message is already a local record, even if preparing
     // attachments or opening the network connection later fails.
     persist(t,true);
-    const payload={message,context,allowedOps:allowedOps(policy),scope:policy.scope,mode:policy.mode,
+    const payload={message,context,preflight:true,allowedOps:allowedOps(policy),scope:policy.scope,mode:policy.mode,
       history:recentMessages(t.records,job.provider,before,prior?origin:-1),
       historyCount:before,crossHistory:!!policy.rights.bookHistory,steering:!!prior,name:cfg.name,
       readBook:!!policy.rights.find&&['near','book'].includes(policy.scope),

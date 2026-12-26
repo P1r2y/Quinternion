@@ -1,6 +1,11 @@
 import {target,mapExtent} from './agent-targets.js';
 
-const fail=(code='action')=>{throw Error('agent.'+code)};
+const fail=(code='action',cause)=>{throw Error('agent.'+code,cause?{cause}:undefined)};
+const clock=v=>{
+  if(typeof v!=='string')return null;
+  const m=/^([01]?\d|2[0-3]):([0-5]\d)$/.exec(v.trim());
+  return m?m[1].padStart(2,'0')+':'+m[2]:null;
+};
 const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 const unique=items=>new Set(items).size===items.length;
 const own=(snapshot,kind,id)=>target(snapshot,kind,id).row;
@@ -52,7 +57,7 @@ function text(s,n){
 }
 export function fieldsFor(raw){
   if(!Array.isArray(raw)||raw.length>48)fail();
-  const fields=raw.map(f=>({key:text(f?.key,100).trim(),value:text(f?.value,4000)}));
+  const fields=raw.map(f=>({key:text(f?.key,100).trim(),value:text(typeof f?.value==='number'&&Number.isFinite(f.value)?String(f.value):f?.value,4000)}));
   if(!unique(fields.map(f=>f.key))||fields.some(f=>!f.key||!f.value.trim()))fail();
   return fields;
 }
@@ -161,7 +166,10 @@ export function scheduleEvent(snap,a){
   const before={},after={};
   for(const key of fields){before[key]=ref[key];after[key]=a[key];}
   if('date' in after&&!StoryModel.validDate(after.date))fail();
-  if('time' in after&&(typeof after.time!=='string'||after.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(after.time)))fail();
+  if('time' in after){
+    if(typeof after.time!=='string')fail('action','time');
+    if(after.time){const hhmm=clock(after.time);if(!hhmm)fail('action','time');after.time=hhmm;}
+  }
   if('yearly' in after&&(row.type!=='holiday'||typeof after.yearly!=='boolean'))fail();
   if('timeline' in after){
     if(after.timeline==='')after.timeline=undefined;

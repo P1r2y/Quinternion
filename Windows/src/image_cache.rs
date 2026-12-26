@@ -9,7 +9,7 @@ const ONE: usize = 4 * 1024 * 1024;
 static GATE: Mutex<()> = Mutex::new(());
 const ERR: &str = "cache";
 
-fn valid(b: &[u8], hash: &str) -> bool {
+pub(crate) fn valid(b: &[u8], hash: &str) -> bool {
     b.len() >= 12 && b.len() <= ONE && &b[0..4] == b"RIFF" && &b[8..12] == b"WEBP"
         && hex::encode(Sha256::digest(b)) == hash
 }

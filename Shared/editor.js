@@ -1,6 +1,10 @@
 import './controls.js';
 import {UserSettings} from './user-settings.js';
 window.UserSettings=UserSettings;
+import {Preferences} from './preferences.js';
+import {Settings} from './settings.js';
+window.Preferences=Preferences;
+window.Settings=Settings;
 import {Agent} from './agent.js';
 window.Agent=Agent;
 import {agentEdit,agentPreview,suggest} from './agent-marks.js';
@@ -60,7 +64,7 @@ window.Writer = (() => {
   const keyFor = (chapter) => (App.state.cloud?.id || App.state.id) + '/' + chapter.id;
   function rememberPosition() {
     clearTimeout(savePositionTimer);
-    if (!editor || !current || Preview.shown) return;
+    if (!editor || !current || restoring || Preview.shown) return;
     const { anchor, head } = editor.state.selection.main;
     const key = keyFor(current);
     const scroller = editor.scrollDOM;
@@ -268,7 +272,7 @@ window.Writer = (() => {
     ];
   }
   // Capture before changing the title or sidebar, while layout is still clean.
-  let prepared = null;
+  let prepared = null, restoring = null;
   function beforeSwitch() {
     retain();
     prepared=editor?.state;
@@ -282,15 +286,23 @@ window.Writer = (() => {
     const s = sessions.get(current);
     s.state = editor.state;
     // The source viewport stays laid out while the preview is visible.
-    s.scroll = editor.scrollSnapshot();
+    // setState paints the target viewport during its next measure. A second
+    // switch in the same frame must not save the transient top of the page.
+    if(!restoring)s.scroll = editor.scrollSnapshot();
+    restoring = null;
     clearFind();
   }
   function restore(s) {
-    if (s.scroll) editor.dispatch({ effects: s.scroll });
-    else if (s.place) {
-      const { position, offset } = s.place;
-      editor.dispatch({ effects: EditorView.scrollIntoView(position, { y: 'start', yMargin: offset }) });
-    } else editor.scrollDOM.scrollTop = 0;
+    if(s.scroll||s.place){
+      const mark=restoring={};
+      const target=s.scroll||EditorView.scrollIntoView(s.place.position,{y:'start',yMargin:s.place.offset});
+      editor.dispatch({effects:target});
+      editor.requestMeasure({
+        key:restore,
+        read:()=>mark,
+        write:measured=>{if(restoring===measured)restoring=null;},
+      });
+    }else editor.scrollDOM.scrollTop = 0;
     selectionStatus();
     if (Presence.active) Presence.markEditor();
   }
@@ -437,6 +449,10 @@ window.Writer = (() => {
     anchor,
     restoreAnchor,
     resize: () => editor?.requestMeasure(),
+    showOverview(value){
+      const map=editor?.plugin(overview);
+      if(map&&map.enabled!==value){map.enabled=value;map.show();}
+    },
     focus: () => { if(editor && !editor.hasFocus)editor.focus(); },
     undo: () => editor && undo(editor),
     redo: () => editor && redo(editor),

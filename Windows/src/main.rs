@@ -2,6 +2,7 @@
 mod cloud;
 mod agent;
 mod agent_settings;
+mod options;
 mod agent_files;
 mod image_cache;
 mod lan;
@@ -79,9 +80,9 @@ async fn work_recovery(core: tauri::State<'_, Core>, state: Value) -> Result<(),
     .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-async fn work_archive(core: tauri::State<'_, Core>, action:String, id:Option<i64>) -> Result<Value,String> {
+async fn work_archive(core: tauri::State<'_, Core>, action:String, id:Option<i64>, keep:Option<usize>) -> Result<Value,String> {
     let dir=core.dir.clone();
-    tauri::async_runtime::spawn_blocking(move || archives::archive(&dir,&action,id).map_err(|e|e.to_string()))
+    tauri::async_runtime::spawn_blocking(move || archives::archive(&dir,&action,id,keep.unwrap_or(12)).map_err(|e|e.to_string()))
         .await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
@@ -101,7 +102,8 @@ struct Export {
 #[tauri::command]
 async fn work_export(request: Export) -> Result<bool, String> {
     let ext = match request.kind.as_str() {
-        "json" => "json",
+        "json" | "json+gzip" => "json",
+        "qbook" => "qbook",
         "md" => "md",
         "svg" => "svg",
         _ => "txt",
@@ -134,10 +136,29 @@ async fn work_export(request: Export) -> Result<bool, String> {
     };
     tauri::async_runtime::spawn_blocking(move || {
         use std::io::Write;
-        let mut file = std::fs::File::create(target).map_err(|e| e.to_string())?;
-        file.write_all(request.content.as_bytes())
-            .map_err(|e| e.to_string())?;
-        file.sync_all().map_err(|e| e.to_string())?;
+        // Keep the original destination intact on cancellation or I/O failure.
+        let nonce=chrono::Utc::now().timestamp_nanos_opt().ok_or("导出失败")?;
+        let temp=target.with_file_name(format!(".quinternion-{nonce}.part"));
+        let mut file=std::fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(|e|e.to_string())?;
+        let save=|| -> std::io::Result<()> {
+            if matches!(request.kind.as_str(),"qbook" | "json+gzip") {
+                let mut decoder=base64::read::DecoderReader::new(request.content.as_bytes(),&base64::engine::general_purpose::STANDARD);
+                if request.kind=="json+gzip" {
+                    use std::io::Read;
+                    // Transfer large JSON through WebView2 in a compressed envelope.
+                    // Always write ordinary UTF-8 JSON to the selected file.
+                    const LIMIT:u64=150*1024*1024;
+                    let mut source=flate2::read::GzDecoder::new(decoder).take(LIMIT+1);
+                    if std::io::copy(&mut source,&mut file)?>LIMIT {
+                        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"文件过大"));
+                    }
+                }else{std::io::copy(&mut decoder,&mut file)?;}
+            }else{file.write_all(request.content.as_bytes())?;}
+            file.sync_all()?;
+            drop(file);
+            std::fs::rename(&temp,&target)
+        };
+        if let Err(err)=save(){let _=std::fs::remove_file(&temp);return Err(err.to_string());}
         Ok(true)
     })
     .await
@@ -236,6 +257,7 @@ fn main() {
                     .inner_size(1440.0, 960.0)
                     .min_inner_size(940.0, 640.0)
                     .decorations(false)
+                    .transparent(true)
                     .disable_drag_drop_handler()
                     .data_directory(profile)
                     .visible(!test)

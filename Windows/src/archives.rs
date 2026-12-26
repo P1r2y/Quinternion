@@ -41,7 +41,7 @@ fn snapshot(dir:&Path) -> Result<Vec<u8>,Box<dyn std::error::Error>> {
     Ok(zip.finish()?)
 }
 
-pub fn archive(dir:&Path,action:&str,id:Option<i64>) -> Result<Value,Box<dyn std::error::Error>> {
+pub fn archive(dir:&Path,action:&str,id:Option<i64>,keep:usize) -> Result<Value,Box<dyn std::error::Error>> {
     let folder=dir.join("backups");
     fs::create_dir_all(&folder)?;
     let mut conn=Connection::open(folder.join("automatic.sqlite3"))?;
@@ -52,7 +52,7 @@ pub fn archive(dir:&Path,action:&str,id:Option<i64>) -> Result<Value,Box<dyn std
             let now=chrono::Utc::now().timestamp_millis();
             let tx=conn.transaction()?;
             tx.execute("INSERT INTO snapshots(at,data) VALUES(?,?)",params![now,data])?;
-            tx.execute("DELETE FROM snapshots WHERE id IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT -1 OFFSET 12)",[])?;
+            tx.execute("DELETE FROM snapshots WHERE id IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT -1 OFFSET ?1)",[keep.clamp(1,50)])?;
             tx.commit()?;
             Ok(json!(now))
         }

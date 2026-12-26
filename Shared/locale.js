@@ -38,6 +38,8 @@ window.Locale=(()=>{
       await window.Agent?.flush();
       if(reopen)sessionStorage.setItem('qi-show-settings','1');
       localStorage.setItem(preferred,en?'zh-CN':'en');
+      window.Preferences?.set('ui.language',en?'zh-CN':'en');
+      await window.Preferences?.flush();
       await window.UserSettings?.changed(false,true);
       location.reload();
     }catch(e){changing=false;App.toast(message(e));}

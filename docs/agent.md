@@ -54,6 +54,14 @@ While the agent is working, type a correction and press Enter or select the turn
 
 A message enters local history when you send it, including requests that fail, are stopped, are redirected or are interrupted by a restart. Drafts are excluded. The model receives recent messages and can request older excerpts by keyword or turn. To find a message in another chat, explicitly enable **Search other chats** under the shield and request a cross-chat search. The search is restricted to this book and API endpoint. Referencing older text does not resend file contents. Edits following a lookup require confirmation.
 
+## Long tasks and recovery
+
+Incoming model data and tool progress refresh the five-minute idle timer. A model request can run for up to 15 minutes, and a turn for up to 30 minutes. The provider may end a request sooner.
+
+If a stream drops, the connection fails or HTTP 408, 502, 503 or 504 is returned, the client retries the current request once, up to twice per turn. It may also request one correction for an invalid proposal. Repeated requests may incur additional charges. A turn allows up to 12 local lookups. The agent can group adjacent reads and tries to finish with the available results if a lookup repeats or the limit is reached. Reference data is bounded, favoring recent results.
+
+Incomplete edits never enter the manuscript. Edits proposed after a retry or correction require review. Stopping or steering cancels pending retries. After reopening a chat with the same provider, check the current chapter, scope and attachments before manually retrying its last failed or interrupted message.
+
 ## Cross-chapter editing and app controls
 
 In Nearby or Book mode, specify the chapter by title or ID. A single proposal can prepend text to one chapter, append to another and update a synopsis without changing the visible chapter. An explicit navigation request opens the last destination after the changes are accepted. Ambiguous titles require an ID. Selection mode remains tied to the captured selection. None disables manuscript edits.

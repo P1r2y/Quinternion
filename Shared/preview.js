@@ -3,7 +3,6 @@ import {forgetPictures} from './pictures.js';
 let preview = false,
   worker,
   delay,
-  handoff,
   frame,
   observer;
 let revision = 0;
@@ -108,7 +107,6 @@ function editBlock(block) {
   };
 }
 function cancel() {
-  clearTimeout(handoff);
   clearTimeout(delay);
   delay=0;
   cancelAnimationFrame(frame);
@@ -128,18 +126,11 @@ function draw() {
   const painted=UI.awaiting();
   const switched=chapter!==Writer.chapter;
   const scroll=switched?0:panel.scrollTop;
-  // Keep the previous, non-interactive viewport only until the new first
-  // chunk arrives. Slow renders fall back to the existing busy indicator.
-  if(switched){
-    if(painted&&panel.childElementCount)handoff=setTimeout(()=>{
-      if(generation===revision)panel.replaceChildren();
-    },100);
-    else panel.replaceChildren();
-  }
+  // Leave the old viewport intact and inert until a complete replacement
+  // is ready. Neither motion preferences nor a slow worker should clear it.
   chapter=Writer.chapter;
   panel.inert=true;
   mathStyle();
-  panel.classList.toggle('virtual-preview',Writer.length>128000);
   if (Writer.length > 128000) {
     const fragments = new WeakMap();
     observer = new IntersectionObserver(
@@ -179,26 +170,41 @@ function draw() {
     scheduled = false;
     if (generation !== revision) return;
     const start = performance.now(),initial=first;
-    if (first) {
-      clearTimeout(handoff);
-      panel.replaceChildren();
-      if(switched)panel.scrollTop=0;
-      panel.inert=false;
-      if(document.activeElement?.matches('[data-format=render]')||document.activeElement===document.body)
-        panel.focus({preventScroll:true});
-      first = false;
-    }
-    while (queue.length && (!panel.firstElementChild || performance.now() - start < 7)) {
+    while (queue.length && (first || performance.now() - start < 7)) {
       const chunk = queue.shift(),
         group = document.createElement('div');
       group.className = 'md-chunk';
       if (observer) {
         observer.fragments.set(group, chunk.html);
-        if(initial&&painted&&!panel.firstElementChild)paint(group,chunk.html);
+        if(first)paint(group,chunk.html);
         else group.style.minHeight = Math.max(24, chunk.lines * 24, chunk.size * 0.58) + 'px';
-        observer.observe(group);
       } else paint(group,chunk.html);
-      panel.append(group);
+      if(first){
+        panel.classList.toggle('virtual-preview',!!observer);
+        panel.replaceChildren(group);
+        first=false;
+      }else panel.append(group);
+      observer?.observe(group);
+    }
+    if(initial){
+      // An empty chapter sends only the done message.
+      if(first){
+        panel.classList.remove('virtual-preview');
+        panel.replaceChildren();
+        first=false;
+      }
+      // The source remains visible (but inert) until this same paint. Never
+      // composite text into a transition layer while switching formats.
+      if(panel.hidden){
+        const host=document.getElementById('writer');
+        host.classList.add('reading');
+        panel.hidden=false;
+        host.dispatchEvent(new Event('modechange'));
+      }
+      if(switched)panel.scrollTop=0;
+      panel.inert=false;
+      if(document.activeElement?.matches('[data-format=render]')||document.activeElement===document.body)
+        panel.focus({preventScroll:true});
     }
     if (scroll > panel.scrollTop) panel.scrollTop = scroll;
     if(initial)painted?.();
@@ -228,7 +234,7 @@ function draw() {
       } else queue.push(data);
       // A view transition suspends animation frames until its update
       // resolves. Materialize the first chunk directly, then resume batching.
-      if(first&&painted){pump();return;}
+      if(first&&(switched||painted)){pump();return;}
       if (!scheduled) {
         scheduled = true;
         frame = requestAnimationFrame(pump);
@@ -250,8 +256,6 @@ function set(value) {
   // Keep CodeMirror measured while reading. A hidden (display:none) editor
   // loses its viewport and can paint an empty frame on long chapters.
   host.inert = value;
-  host.classList.toggle('reading',value);
-  panel.hidden = !value;
   Writer.selectionStatus();
   for (const button of document.querySelectorAll('[data-format]')) {
     const active = (button.dataset.format === 'render') === value;
@@ -263,16 +267,18 @@ function set(value) {
     toggle.dataset.tip=value?'局部原文':'局部渲染';
     toggle.setAttribute('aria-label',toggle.dataset.tip);
   }
-  document.getElementById('writer')?.dispatchEvent(new Event('modechange'));
   if (value) {
     draw();
     return;
   }
   cancel();
   chapter=null;
+  host.classList.remove('reading');
+  panel.hidden=true;
   panel.inert=false;
   panel.replaceChildren();
   panel.removeAttribute('aria-busy');
+  host.dispatchEvent(new Event('modechange'));
   Writer.resize();
   Writer.focus();
 }
@@ -284,12 +290,7 @@ function mount() {
       const value=button.dataset.format==='render';
       UI.finishTurn();
       if(value===preview)return;
-      if(value)UI.dissolve(view.parentElement,()=>set(true));
-      else {
-        // A cross-fade would stack the rendered text over the source.
-        set(false);
-        UI.enterPane(view);
-      }
+      set(value);
     };
   const panel=document.getElementById('rendered');
   panel.onclick=e=>{

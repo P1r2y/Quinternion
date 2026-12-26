@@ -49,6 +49,11 @@ html[lang=en] #navigation {
 }
 html[lang=en] #navigation .nav-item {font-size:clamp(10px,2.95vw,12px)}
 html[lang=en] .sidebar .section-caption {font-size:clamp(15px,5vw,21px)}
+@media(max-width:383px) {
+  html[lang] #navigation{grid-template-columns:repeat(6,minmax(0,1fr))}
+  html[lang=en] #navigation .nav-item{font-size:12px}
+  #navigation .nav-item[hidden]{display:none}
+}
 .statusbar {flex:none;width:100%;border:0;box-shadow:none;border-radius:0;gap:8px;padding:0 13px;margin:0;height:36px;font-size:12px;background:var(--paper);overflow:hidden}
 .statusbar .topbar-start,.statusbar #status-right {gap:10px}
 .statusbar #peer-activity {max-width:none;min-width:0; flex:1}
@@ -164,15 +169,7 @@ body:has(#opening:not([hidden])) .titlebar {border:0}
 
 /* Keep the keyboard session stable between a touch down and a click. */
 @media(max-height:495px){body.writing-ime .chapter-title:not(:focus){display:none}}
-.modal .preferences{--rail:57px;--number:41px;--end:30px}
-.modal .preferences .settings-row{padding-block:4px;gap:7px;font-size:14px;min-height:49px}
-.modal .preferences .slider-row{gap:6px;padding-block:2px}
-.modal .preferences .slider-row input[type=range],body input[type=range]:not([hidden]){height:42px;--knob:16px}
-.modal .preferences #font-preview{height:56px;line-height:56px;margin-block:4px}
-.preferences .appearance button{width:40px;height:33px}
-.preferences .font-row .pick-trigger{width:calc(100% - var(--rail) - 7px)}
-.preferences [data-field=backup-interval]{width:98px}
-.preferences .button{min-height:36px}
+body input[type=range]:not([hidden]){height:42px;--knob:16px}
 .pick-panel:not(.tool-options) .pick-option,body .modal .pick-trigger{min-height:42px;font-size:14px}
 #lan-network{min-height:42px}
 .date-grid button,.date-clear{min-height:34px}
@@ -188,19 +185,9 @@ body:has(#opening:not([hidden])) .titlebar {border:0}
   .dock-pane[data-pane=calendar] .pane-bar :is(.year-control,.month-control){grid-row:2;grid-column:1/-1;justify-self:center}
 }
 body input[type=checkbox]:not([hidden]){height:18px;width:18px}
-.modal .preferences .slider-row .icon-button{height:38px}
-@media(max-width:340px){
-  .modal .preferences{--rail:55px;--number:38px;--end:28px}
-  .modal .preferences .settings-row{gap:5px;font-size:13px}
-  .modal .preferences .backup-row .button{min-width:52px}
-  .preferences [data-field=backup-interval]{width:96px;padding-inline:8px;gap:4px}
-}
 @media(max-width:319px){
   .app .sidebar{width:min(96vw,274px);padding-inline:8px}
   .sidebar .section-caption :is(.icon-button,#search-button){width:36px}
-  .modal .preferences :is(.backup-row,.release-row){flex-wrap:wrap}
-  .modal .preferences :is(.backup-row,.release-row)>span{flex-basis:100%}
-  .modal .preferences :is(.backup-row,.release-row) .button{flex:1}
 }
 
 .live-tool input[type=range]:not([hidden]){height:max(40px,1.9em);--knob:max(13px,.8em)}
@@ -267,3 +254,37 @@ body input[type=checkbox]:not([hidden]){height:18px;width:18px}
 
 .story-calendar .calendar-label-row>.icon-button{width:42px;height:42px}
 .story-calendar .month-more{min-height:24px;flex:1}
+
+/* Preserve the size of the glyphs while making row actions easier to hit. */
+.sidebar .tree-item{min-height:48px}
+.sidebar .sidebar-bottom .bottom-tools .icon-button{width:48px;height:48px}
+.sidebar .bottom-tools{justify-content:space-between;gap:4px}
+.queue-row .queue-check,.queue-row.done .queue-check{
+  display:grid;place-items:center;position:relative;flex:0 0 48px;
+  width:48px;height:48px;margin:-10px -8px;border:0;background:none;padding:0
+}
+.queue-row .queue-check:after{content:none}
+.queue-row .queue-check:before{
+  content:"";width:20px;height:20px;border-radius:50%;border:1px solid var(--edge);grid-area:1/1
+}
+.queue-row.done .queue-check:before{background:var(--button-face);border-color:var(--button-face)}
+.queue-row .queue-check .icon{position:relative;grid-area:1/1;pointer-events:none}
+.queue-row>.icon-button,.outline-row>.icon-button{width:44px;height:44px;margin:-8px -6px;flex:none}
+.modal-backdrop .modal:has(.settings-workspace)>.modal-head{align-items:center}
+.option-nav button{min-height:48px}
+.option-parts label{min-height:48px}
+.option-presets .icon-button{width:40px;height:40px}
+.modal-backdrop .modal:has(.settings-workspace){--tool-height:48px}
+.option-nav{padding-block:4px}
+.option-segments button{min-height:36px}
+.settings-workspace .option-jump{min-width:32px;min-height:36px}
+.settings-workspace .option-colour button.colour-pick{position:relative}
+.settings-workspace :is(.colour-pick,.option-switch){position:relative}
+.settings-workspace :is(.colour-pick,.option-switch):before{content:"";position:absolute;inset:-8px}
+.modal-backdrop .modal:has(.settings-workspace)>.modal-footer button{min-height:40px}
+.settings-workspace .option-next{min-height:48px}
+@media(max-height:500px){
+  .modal-backdrop .modal:has(.settings-workspace){--tool-height:40px}
+  .option-nav button{min-height:36px}
+  .option-nav{padding-block:2px}
+}

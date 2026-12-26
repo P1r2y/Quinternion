@@ -17,7 +17,8 @@ async function snapshot(){
     return new Response(raw.stream().pipeThrough(new CompressionStream('gzip'))).blob();
   } finally{db.close();}
 }
-async function archive({action,id}){
+async function archive({action,id,keep=12}){
+  if(!Number.isSafeInteger(keep)||keep<1||keep>50)keep=12;
   const open=indexedDB.open('quinternion-archives',1);
   open.onupgradeneeded=()=>open.result.createObjectStore('snapshots',{autoIncrement:true,keyPath:'id'});
   const db=await request(open);
@@ -33,7 +34,7 @@ async function archive({action,id}){
       });
       store.add({at,blob});
       const keys=store.getAllKeys();
-      keys.onsuccess=()=>{for(const key of keys.result.slice(0,-12))store.delete(key)};
+      keys.onsuccess=()=>{for(const key of keys.result.slice(0,-keep))store.delete(key)};
       return {result:await done,bytes:blob};
     }
     if(action==='read'){

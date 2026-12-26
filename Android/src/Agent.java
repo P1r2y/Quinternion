@@ -57,7 +57,8 @@ final class Agent {
             c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);
             c.setConnectTimeout(8000);
-            c.setReadTimeout(90000);
+            boolean generation=meta.isEmpty() && !"search".equals(kind);
+            c.setReadTimeout(generation ? 300000 : 90000);
             c.setRequestProperty("Accept-Encoding","gzip");
             JSONObject cfg=cloud.open(input.getString("auth"));
             if (!url.equals(cfg.optString("agent_url"))||!kind.equals(cfg.optString("kind")))
@@ -75,7 +76,7 @@ final class Agent {
             }
             int status=c.getResponseCode();
             if (status<200||status>=300) throw new Cloud.Failure("agent.http."+status);
-            int cursor=0, limit=2097152;
+            int cursor=0, limit=(generation ? 8 : 2)*1024*1024;
             try (InputStream stream=c.getInputStream();
                  Reader reader=new InputStreamReader("gzip".equalsIgnoreCase(c.getContentEncoding())
                     ?new GZIPInputStream(stream):stream,StandardCharsets.UTF_8)) {
@@ -85,10 +86,10 @@ final class Agent {
                 while ((n=reader.read(buffer))>=0) {
                     long now=android.os.SystemClock.elapsedRealtime();
                     if (closed||pending.get(ticket)!=c) throw new Cloud.Failure("agent.cancelled");
-                    if (now-start>120000) throw new Cloud.Failure("agent.timeout");
+                    if (now-start>(generation ? 900000 : 120000)) throw new Cloud.Failure("agent.timeout");
                     if (result.length()+n>limit) throw new Cloud.Failure("agent.limit");
                     result.append(buffer,0,n);
-                    if (meta.isEmpty() && !"search".equals(kind) && now-tick>=45 && n>0 &&
+                    if (generation && now-tick>=45 && n>0 &&
                         !Character.isHighSurrogate(buffer[n-1])) {
                         chunks.receive(ticket,result.substring(cursor));
                         cursor=result.length();

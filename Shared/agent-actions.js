@@ -6,7 +6,12 @@ import {navigationFor,navigate,diagramItem,bookField,nestedField} from './agent-
 const kinds=['chapters','people','queue','story'];
 const panes={chapters:'outline',people:'people',queue:'queue',story:'calendar',pins:'maps',maps:'maps',boards:'graph'};
 const bodyOps=['insert','prepend','append','selection','replace'];
-const fail=(code='action')=>{throw Error('agent.'+code)};
+const fail=(code='action',cause)=>{throw Error('agent.'+code,cause?{cause}:undefined)};
+const clock=v=>{
+  if(typeof v!=='string')return null;
+  const m=/^([01]?\d|2[0-3]):([0-5]\d)$/.exec(v.trim());
+  return m?m[1].padStart(2,'0')+':'+m[2]:null;
+};
 const str=(v,max=24000)=>{
   if(typeof v!=='string'||v.length>max||v.includes('\0'))fail();
   return v.replace(/\r\n?/g,'\n');
@@ -50,7 +55,7 @@ function bodyChange(snap,op,ref){
   if(snap.scope==='none'||(snap.scope==='selection'&&op.op!=='selection'))fail('scope');
   if(ref.group||typeof ref.text!=='string')fail('target');
   const text=str(op.text),base=ref.text;
-  if(!text.trim())fail();
+  if(!text.trim())fail('action','empty');
   let from,to;
   if(op.op==='selection'){
     if(ref.row!==snap.chapter||snap.to===snap.from)fail('selection');
@@ -109,7 +114,7 @@ function liveDoc(c){
 }
 function bodyEdit(c,baseline,op){
   const {from,to,insert}=op,id=c.id,old=fragment(baseline,from,to);
-  if(old===insert)fail();
+  if(old===insert)fail('action','unchanged');
   const left=fragment(baseline,Math.max(0,from-32),from),right=fragment(baseline,to,to+32);
   const following=baseline.length-to,needle=insert+right,anchor=left+needle;
   let previous,written,position,source,repeated,copied;
@@ -223,7 +228,8 @@ function create(kind,x,map,parent,newTimeline=false){
 }
 export function plan(snap,actions){
   if(!sameBook(snap))fail('conflict');
-  if(!Array.isArray(actions)||!actions.length||actions.length>8)fail();
+  if(!Array.isArray(actions)||!actions.length)fail();
+  if(actions.length>8)fail('limit');
   const book=snap.book,steps=[],unique=new Set(),newLines=[];
   let navigation,active=snap.chapter?.id;
   function existing(kind,id){
@@ -295,7 +301,7 @@ export function plan(snap,actions){
     }else{
       const x={id:N.uid(),links:[]};
       if(tag==='chapter'){
-        const parent=a.parentId==null?null:target(snap,'chapters',a.parentId).row;
+        const parent=a.parentId==null||a.parentId===''?null:target(snap,'chapters',a.parentId).row;
         Object.assign(x,{title:name(a.title),text:str(a.text??''),summary:str(a.summary??'',4000),parentId:parent?.id??null});
         if(a.group===true){if(x.text)fail();x.group=true;}
         step=create('chapters',x,null,parent);
@@ -319,7 +325,7 @@ export function plan(snap,actions){
       }else if(tag==='event'){
         x.title=name(a.title);x.body=str(a.body??'');x.date=str(a.date??'',10);
         if(x.date&&!StoryModel.validDate(x.date))fail();
-        if(a.time){if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(a.time))fail();x.time=a.time;}
+        if(a.time){const hhmm=clock(a.time);if(!hhmm)fail('action','time');x.time=hhmm;}
         if(a.holiday===true){if(!x.date)fail();x.type='holiday';x.yearly=a.yearly===true;}
         if(a.timeline){
           const lines=book.story.concat(newLines).filter(r=>r.type==='timeline'&&(r.title===a.timeline||r.id===a.timeline));
@@ -340,7 +346,7 @@ export function plan(snap,actions){
       if(step.kind==='story'&&parts.includes('schedule')&&parts.some(p=>p==='date'||p==='time'))fail();
     }
     const key=step.kind+'/'+step.id+'/'+step.part;
-    if(unique.has(key))fail();unique.add(key);
+    if(unique.has(key))fail('action','duplicate');unique.add(key);
     steps.push({...step,op:tag,undone:false});
   }
   return makePlan({book,identity:snap.identity},steps,navigation);
@@ -377,7 +383,7 @@ function makePlan(owner,steps,navigation){
     const list=check(reverse,index);
     const touches=new Set(list.map(s=>s.kind));
     const chapters=new Set(list.filter(s=>s.kind==='chapters'&&(s.body||s.part)).map(s=>s.id));
-    for(const id of chapters)App.snapshot(book.chapters.find(c=>c.id===id),true);
+    for(const id of chapters)App.snapshot(book.chapters.find(c=>c.id===id),true,true);
     for(const s of list)s.change(reverse,book,actor);
     applied=true;
     if(reverse)for(const s of list)s.undone=true;

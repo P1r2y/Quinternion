@@ -40,7 +40,11 @@ export function activity(host,past){
     if(!text||finished&&key!=='actions')return;
     let row=rows.get(key);
     if(!row){
-      if(rows.size>=32)return;
+      // Keep the newest work visible even when a long task fills the log.
+      if(rows.size>=32){
+        const oldest=rows.keys().next().value;
+        rows.get(oldest).remove();rows.delete(oldest);entries.delete(oldest);
+      }
       row=make('div',icon?'agent-operation':'agent-commentary');
       if(icon)row.innerHTML=N.icon(icon);
       row.append(make('span',''));rows.set(key,row);list.append(row);

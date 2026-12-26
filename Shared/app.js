@@ -21,10 +21,12 @@ window.App = (()=>{
     if(scope==='all'||scope==='cloud')window.Agent?.onBook();
     if(scope==='all'||scope==='story')StoryCalendar.invalidate();
     else if(scope.startsWith('story/'))StoryCalendar.clearViews();
+    if(scope==='prefs')Preferences.capture(state);
     Archives.changed(scope);
     dirtyScopes.add(scope);
     Collaboration.edited(scope);
     dirty++;
+    if(scope!=='prefs')Settings.changed();
     if(scope!=='cloud'){
       state.updatedAt=Date.now();
       const dot=$('#save-dot');
@@ -55,7 +57,7 @@ window.App = (()=>{
   const defaultFont='黑体';
   function applyPrefs(){
     const settings=state.prefs||{},root=document.documentElement;
-    root.dataset.theme=settings.theme||'light';
+    Preferences.paint(settings.theme||'light');
     root.style.setProperty('--font',(settings.fontSize||17)+'px');
     root.style.setProperty('--measure',N.clamp(Number(settings.measure)||854,590,2400)+'px');
     root.style.setProperty('--leading',settings.lineHeight||1.85);
@@ -105,7 +107,10 @@ window.App = (()=>{
     }catch{availableFonts=null;}
   }
   function setFontSize(value){const size=N.clamp(Math.round(value),10,28);if(size===state.prefs.fontSize)return;state.prefs.fontSize=size;applyPrefs();resizeWriting();if($('#font-size')){$('#font-size').value=size;Controls.sync($('#font-size'));}if($('#font-output'))$('#font-output').textContent=size;changed('prefs')}
-  function snapshot(c=activeChapter(),force=false){if(!c||(!c.text&&!c.title))return;const list=state.versions.filter(v=>v.chapterId===c.id);const last=list.at(-1);if(last&&last.text===c.text&&last.title===c.title)return;if(!force&&last&&Date.now()-last.at<60000)return;state.versions.push({id:uid(),chapterId:c.id,title:c.title,text:c.text,at:Date.now()});const same=state.versions.filter(v=>v.chapterId===c.id);if(same.length>60){const remove=new Set(same.slice(0,-60).map(v=>v.id));state.versions=state.versions.filter(v=>!remove.has(v.id))}changed('versions')}
+  function snapshot(c=activeChapter(),force=false,beforeEdit=false){
+    if(!c||(!c.text&&!c.title))return;
+    if(Settings.snapshot(state,c,force,beforeEdit))changed('versions');
+  }
   function tick(){const now=Date.now();const sec=Math.min(10,(now-lastTick)/1000);lastTick=now;if(ui.view==='write'&&document.visibilityState==='visible'&&document.hasFocus()&&document.activeElement?.id==='editor'&&now-writingAt<60000&&writingAt){const k=dayKey();const s=state.stats[k]||={added:0,removed:0,seconds:0};s.seconds+=sec;changed('stats');status()}}
   function status(){
     const n=ui.view==='write'?Writer.count(activeChapter()):state.chapters.reduce((sum,c)=>sum+Writer.count(c),0);
@@ -295,7 +300,7 @@ window.App = (()=>{
       tools(Composer.controls()+button('查找','find','search')+button('关联','context','link')+button('历史','history','history')+button('导出','export','download')+button('专注','focus','writing-focus'),formats);
       pane.innerHTML=`${findTools()}<div class="paper-wrap"><article class="paper">
         <input id="chapter-title" class="chapter-title" placeholder="标题" aria-label="标题">
-        <div class="draft-surface"><div id="writer" class="writer-host"></div><div id="rendered" aria-label="渲染" tabindex="0" hidden></div></div>
+        <div class="draft-surface"><i class="chapter-cue" aria-hidden="true"></i><div id="writer" class="writer-host"></div><div id="rendered" aria-label="渲染" tabindex="0" hidden></div></div>
       </article></div>`;
       $('#find-text').oninput=e=>{if(!e.isComposing)refreshMatches(true);};
       $('#find-box').addEventListener('keydown',e=>{
@@ -465,6 +470,7 @@ window.App = (()=>{
   function closeModal(restore=true){
     const dialog=$('#modal-root .modal');
     if(!dialog||!releaseDialog)return true;
+    if(restore&&dialog.querySelector('.settings-workspace')&&Settings.guard())return false;
     if(restore&&draftGuard?.())return false;
     draftGuard=null;
     Controls.close();cancelAnimationFrame(focusTask);
@@ -483,6 +489,7 @@ window.App = (()=>{
     const {recordId:id,recordKind:kind}=dialog.dataset;
     const pane=kind?view():null;
     const scroll=pane?.scrollTop;
+    for(const page of dialog.parentElement.querySelectorAll('.settings-workspace'))page.dispatchEvent(new Event('dispose'));
     const previous={backdrop:dialog.parentElement,rect:releaseDialog(),opener,dialog,closing:false};
     releaseDialog=null;
     if(modalCleanup){const fn=modalCleanup;modalCleanup=null;fn();}
@@ -623,59 +630,42 @@ window.App = (()=>{
   function showHistory(){snapshot(activeChapter(),true);const c=activeChapter();const rows=state.versions.filter(v=>v.chapterId===c?.id).reverse();modal('历史',rows.map(v=>`<button class="list-option" data-version="${v.id}">${icon('history')}<span>${new Date(v.at).toLocaleString()}</span><small>${count(v.text)} 字</small></button>`).join('')||`<div class="empty">${icon('history')}</div>`);$('.modal').addEventListener('click',e=>{const b=e.target.closest('[data-version]');if(!b)return;const v=state.versions.find(x=>x.id===b.dataset.version);modal('历史',`<div>${esc(v.title)}</div><div class="version-text">${esc(v.text)}</div>`,textButton('返回','history')+textButton('恢复','version-restore','restore'));$('[data-action="version-restore"]').onclick=()=>{const c=state.chapters.find(x=>x.id===v.chapterId);if(!c)return;snapshot(c,true);c.text=v.text;c.title=v.title;changed('chapters');closeModal();go('write',c.id);renderPane('write');chapterTree();toast('已恢复')}})}
   async function exportFile(content,filename,type){if(window.desktop){const ok=await desktop.export({content,filename,type});if(ok)toast('已导出');return ok}N.download(content,filename,type==='json'?'application/json':'text/plain');return true}
   const filename=()=> (state.title||'未命名').replace(/[<>:"/\\|?*]/g,'_');
-  async function backup(){snapshot(activeChapter(),true);try{await flush()}catch{}return exportFile(JSON.stringify({...state,team:undefined,cloud:undefined},null,2),filename()+'.json','json')}
+  function backup(){settings('backup');}
   function exportModal(){modal('导出',`<div class="export-options">${textButton('文本','export-txt','file')}${textButton('Markdown','export-md','file')}${textButton('备份','backup','backup')}</div>`);for(const type of ['txt','md'])$(`[data-action="export-${type}"]`).onclick=()=>{const content=tree(state.chapters).map(({item:c,depth})=>(type==='md'?'#'.repeat(Math.min(6,depth+1))+' ':'')+(c.title||'')+'\n\n'+c.text).join('\n\n');exportFile(content,filename()+'.'+type,type)}}
-  async function importBackup(file){const f=file instanceof File?file:await N.file('.json');if(!f)return;try{if(f.size>150*1024*1024)throw Error('文件过大');const incoming=Store.validate(JSON.parse(await f.text()));incoming.team=null;incoming.cloud=null;modal('导入',`<div>${esc(incoming.title||'未命名')}</div><p class="outline-summary">${incoming.chapters.length} 章 · ${incoming.people.length} 人物</p>`,textButton('取消','modal-close')+textButton('导入','confirm-import','download'));$('[data-action="confirm-import"]').onclick=async()=>{try{await Collaboration.leave();await flush();await Store.recover(state);state=incoming;ui.chapter=state.chapters[0]?.id;ui.board=state.boards[0]?.id;ui.map=state.maps[0]?.id;changed();await flush();$('#work-title').value=state.title;applyPrefs();closeModal();Dock.reset();go('write');toast('已导入')}catch(e){toast(e.message)}}}catch(e){toast(e.message)}}
+  async function importBackup(file){
+    const f=file instanceof File?file:await N.file('.qbook,.json,.json.gz');
+    if(!f)return;
+    try{
+      const {book,omitted}=await Settings.readBackup(f);
+      const incoming=Store.validate(book);
+      const notice=omitted.length?'<p class="backup-omitted">'+'未包含'+' · '+esc(Settings.omitted(omitted,incoming))+'</p>':'';
+      modal('导入','<div>'+esc(incoming.title||'未命名')+'</div><p class="outline-summary">'+incoming.chapters.length+' 章 · '+incoming.people.length+' 人物</p>'+notice+
+        '<p class="backup-import-warning">导入将替换当前作品</p>',textButton('取消','modal-close')+textButton('导入','confirm-import','download'));
+      $('[data-action="confirm-import"]').onclick=async e=>{
+        const accept=e.currentTarget;
+        if(accept.disabled)return;
+        accept.disabled=true;
+        try{
+          await Collaboration.leave();await flush();await Store.recover(state);
+          if(!UI.live(accept))return;
+          Preferences.applyBook(incoming);
+          const prior=state;
+          state=incoming;Settings.loaded(state);
+          try{changed();await flush();}
+          catch(error){
+            // Keep the visible book and the pending retry on the same state.
+            state=prior;changed();throw error;
+          }
+          ui.chapter=state.chapters[0]?.id;ui.board=state.boards[0]?.id;ui.map=state.maps[0]?.id;
+          $('#work-title').value=state.title;applyPrefs();closeModal();Dock.reset();go('write');toast('已导入');
+        }catch(e){toast(e.message)}finally{accept.disabled=false;}
+      };
+    }catch(e){toast(e.message)}
+  }
   async function importText(){const f=await N.file('.txt,.md');if(!f)return;const text=await f.text();state.chapters.push({id:uid(),title:f.name.replace(/\.(txt|md)$/i,''),text,summary:'',parentId:null,links:[]});ui.chapter=state.chapters.at(-1).id;changed('chapters');closeModal();go('write',ui.chapter)}
-  function settings(){
-    const prefs=state.prefs;
-    // Keep the sample stable at every text size, even for a Markdown document.
-    const sample=(activeChapter()?.text||'').slice(0,256).split('\n').map(x=>x.trim())
-      .find(x=>x && !/[|<>$`]/.test(x) && !/^!?\[/.test(x))
-      ?.replace(/^#+\s*|[*_~]/g,'').slice(0,38)||'云开月明，灯火渐远。';
-    const slider=(label,id,min,max,step,value,out=id+'-output')=>`
-      <div class="settings-row slider-row">
-        <label for="${id}">${label}</label>
-        <input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${label}">
-        <output id="${out}" for="${id}">${value}</output>
-      </div>`;
-    const theme=(id,label,ico)=>`<button data-theme-pick="${id}" aria-label="${label}" aria-pressed="${(prefs.theme||'light')===id}" data-tip="${label}">${icon(ico)}</button>`;
-    modal('设置',`<div class="preferences">
-      <div class="settings-row"><span>语言</span><button type="button" class="button" id="language-switch" lang="${Locale.en?'zh-CN':'en'}">${Locale.en?'&#31616;&#20307;&#20013;&#25991;':'English'}</button></div>
-      <div class="settings-row"><span>外观</span><div class="appearance" role="group" aria-label="外观">${theme('light','浅色','sun')}${theme('dark','深色','moon')}</div></div>
-      <div class="settings-row font-row"><span>界面字体</span><select aria-label="界面字体" id="ui-font"></select></div>
-      <div class="settings-row font-row"><span>正文字体</span><select aria-label="正文字体" id="font-family"></select></div>
-      <div id="font-preview">${esc(sample)}</div>
-      ${slider('字号','font-size',10,28,1,prefs.fontSize||17,'font-output')}
-      ${slider('行宽','measure',590,2400,2,prefs.measure||854)}
-      ${slider('行距','line-height',1.5,2.6,.05,prefs.lineHeight||1.85)}
-      <div class="settings-row"><span>导入</span><div class="import-actions">${textButton('正文','import-text','file')}${textButton('备份','import-backup','backup')}</div></div>
-      <div class="settings-row"><span>文件</span>${textButton('打开','folder','folder')}</div>
-      <div class="settings-row profile-path" hidden><span>配置目录</span><button type="button" class="button" id="settings-folder"></button></div>
-      <div class="settings-row image-cache" hidden><span>图片缓存</span><button type="button" class="button" id="clear-image-cache">清理</button></div>
-      <div class="settings-row agent-setting"><span>Agent</span><button type="button" class="button" id="agent-manage"></button></div>
-      <div class="settings-row release-row"><span>${Locale.platform} · ${Locale.displayVersion}</span><button type="button" class="button" id="check-updates">检查更新</button></div>
-      <small role="status" id="update-status"></small>
-    </div>`);
-    $('#language-switch').onclick=()=>Locale.switchLanguage(true);
-    $('#check-updates').onclick=()=>Locale.update();
-    if(Locale.preview)$('#check-updates').hidden=true;
-    $('.appearance').onclick=e=>{
-      const b=e.target.closest('[data-theme-pick]');
-      if(!b||b.dataset.themePick===prefs.theme)return;
-      prefs.theme=b.dataset.themePick;
-      for(const item of $('.appearance').children)item.setAttribute('aria-pressed',String(item===b));
-      applyPrefs();changed('prefs');
-    };
-    fillFonts();Archives.settings();Scaling.settings();Agent.settings();UserSettings.bind();Shelf.cacheSettings();
-    Controls.mount($('.preferences'));
-    $('#measure').oninput=e=>{
-      state.prefs.measure=+e.target.value;
-      $('#measure-output').textContent=state.prefs.measure;
-      document.documentElement.style.setProperty('--measure',state.prefs.measure+'px');
-      resizeWriting();changed('prefs');
-    };
-    $('#font-size').oninput=e=>setFontSize(+e.target.value);$('#line-height').oninput=e=>{state.prefs.lineHeight=+e.target.value;$('#line-height-output').textContent=e.target.value;applyPrefs();changed('prefs');resizeWriting()}}
+  function settings(section){
+    Settings.open(typeof section==='string'?section:'general',fillFonts);
+  }
   function search(){
     modal('搜索','<input id="global-search" class="modal-search" placeholder="搜索" aria-label="搜索" autocomplete="off"><div id="search-results"></div>','',true);
     const field=$('#global-search'),list=$('#search-results');
@@ -768,7 +758,7 @@ window.App = (()=>{
     const q=$('#find-text')?.value;
     if(q)Writer.find(q,back,false);
   }
-  function replaceText(all){const q=$('#find-text')?.value;if(!q)return;if(Preview.shown)Preview.set(false);snapshot(activeChapter(),true);Writer.replace(q,$('#replace-text')?.value||'',all)}
+  function replaceText(all){const q=$('#find-text')?.value;if(!q)return;if(Preview.shown)Preview.set(false);snapshot(activeChapter(),true,true);Writer.replace(q,$('#replace-text')?.value||'',all)}
   const actions={
     'chapter-add':()=>addChapter(),'chapter-child':()=>addChapter(ui.chapter||null),'chapter-group':()=>Structure.group(ui.chapter),
     'chapter-indent':()=>Structure.change(ui.chapter,'in'),'chapter-outdent':()=>Structure.change(ui.chapter,'out'),
@@ -849,6 +839,9 @@ window.App = (()=>{
     },true);
     document.addEventListener('keydown',e=>{
       if(e.isComposing||e.defaultPrevented||Controls.open)return;
+      if((e.ctrlKey||e.metaKey)&&e.key===','&&!e.altKey&&!$('.modal')){
+        e.preventDefault();settings();return;
+      }
       if(ui.view==='write'&&!$('.modal')&&Writer.view){
         if(e.key==='F11'){e.preventDefault();actions.focus();return;}
         if(e.ctrlKey&&!e.altKey&&!e.shiftKey&&['PageDown','PageUp'].includes(e.key)){
@@ -892,7 +885,7 @@ window.App = (()=>{
     },true);
     $('#work-title').oninput=e=>{Presence.note('title',state.id);state.title=e.target.value;changed('title')};
     window.addEventListener('blur',()=>{tick();writingAt=0;flush().catch(()=>{})});document.addEventListener('visibilitychange',()=>{if(document.hidden){tick();writingAt=0;flush().catch(()=>{})}});
-    window.desktop?.onClose(async()=>{try{tick();snapshot(activeChapter(),true);Writer.rememberPosition();await Collaboration.shutdown();await flush();await Agent.flush();await UserSettings.flush();desktop.closed()}catch{modal('保存',`<p class="error-message">保存失败，请先备份作品。</p>`,textButton('备份','backup','backup')+textButton('重试','retry-close','restore'));$('[data-action="retry-close"]').onclick=()=>desktop.window('close')}});
+    window.desktop?.onClose(async()=>{try{tick();snapshot(activeChapter(),true);Writer.rememberPosition();await Collaboration.shutdown();await flush();await Agent.flush();await Preferences.flush();await UserSettings.flush();desktop.closed()}catch{modal('保存',`<p class="error-message">保存失败，请先备份作品。</p>`,textButton('备份','backup','backup')+textButton('重试','retry-close','restore'));$('[data-action="retry-close"]').onclick=()=>desktop.window('close')}});
   }
   function dismissOpening(){
     const opening=$('#opening');
@@ -906,7 +899,7 @@ window.App = (()=>{
       state.boards.length===1&&!state.boards[0].nodes.length&&state.maps.length===0;
     if(pristine&&ui.view==='write'&&!localStorage.getItem('quinternion-entered'))$('#opening').hidden=false;
   }
-  async function init(){try{state=await Store.load();state.prefs||={theme:'light',fontSize:17,lineHeight:1.85};try{const d=JSON.parse(localStorage.getItem('novel-draft'));if(d?.workId===state.id&&d.at>state.updatedAt){const c=state.chapters.find(c=>c.id===d.id);if(c){c.text=d.text;state.stats=d.stats||state.stats;toast('已恢复')}}const p=JSON.parse(localStorage.getItem('novel-ui'));if(p)Object.assign(ui,p)}catch{}StoryCalendar.select(ui.storyDate);ui.chapter=state.chapters.find(c=>c.id===ui.chapter)?.id||state.chapters[0]?.id;ui.board=state.boards.find(b=>b.id===ui.board)?.id||state.boards[0]?.id;ui.map=state.maps.find(m=>m.id===ui.map)?.id||state.maps[0]?.id;$('#work-title').value=state.title;$('#search-button').innerHTML=icon('search');document.querySelectorAll('[data-action="chapter-add"]').forEach(b=>b.innerHTML=icon('plus'));for(const a of ['backup','history','trash','settings','sidebar'])document.querySelectorAll(`.sidebar [data-action="${a}"],.topbar-start [data-action="${a}"]`).forEach(b=>b.innerHTML=icon(a));document.querySelectorAll('[data-window]').forEach(b=>b.innerHTML=icon(({minimize:'minus',maximize:'rect',close:'close'})[b.dataset.window]));applyPrefs();bind();Presence.init();Dock.init();navigation();chapterTree();status();showOpening();changed();Archives.init();Collaboration.resume().catch(e=>toast(String(e)));setInterval(tick,5000);setInterval(()=>{snapshot();if(dirty>saved)flush().catch(()=>{})},60000)}catch(e){$('#view').innerHTML=`<div class="content"><p class="error-message">${esc(e.message)}</p></div>`;window.desktop?.onClose(()=>desktop.closed());document.querySelector('[data-window="close"]').onclick=()=>desktop.closed();document.querySelector('[data-window="minimize"]').onclick=()=>desktop.window('minimize')}}
+  async function init(){try{state=await Store.load();Settings.loaded(state);state.prefs||={theme:'light',fontSize:17,lineHeight:1.85};try{const d=JSON.parse(localStorage.getItem('novel-draft'));if(d?.workId===state.id&&d.at>state.updatedAt){const c=state.chapters.find(c=>c.id===d.id);if(c){c.text=d.text;state.stats=d.stats||state.stats;toast('已恢复')}}const p=JSON.parse(localStorage.getItem('novel-ui'));if(p)Object.assign(ui,p)}catch{}StoryCalendar.select(ui.storyDate);ui.chapter=state.chapters.find(c=>c.id===ui.chapter)?.id||state.chapters[0]?.id;ui.board=state.boards.find(b=>b.id===ui.board)?.id||state.boards[0]?.id;ui.map=state.maps.find(m=>m.id===ui.map)?.id||state.maps[0]?.id;$('#work-title').value=state.title;$('#search-button').innerHTML=icon('search');document.querySelectorAll('[data-action="chapter-add"]').forEach(b=>b.innerHTML=icon('plus'));for(const a of ['backup','history','trash','settings','sidebar'])document.querySelectorAll(`.sidebar [data-action="${a}"],.topbar-start [data-action="${a}"]`).forEach(b=>b.innerHTML=icon(a));document.querySelectorAll('[data-window]').forEach(b=>b.innerHTML=icon(({minimize:'minus',maximize:'rect',close:'close'})[b.dataset.window]));if(!await Preferences.init(state))return;applyPrefs();bind();Presence.init();Dock.init();navigation();chapterTree();status();showOpening();changed();Archives.init();Collaboration.resume().catch(e=>toast(String(e)));setInterval(tick,5000);setInterval(()=>{snapshot();if(dirty>saved)flush().catch(()=>{})},60000)}catch(e){$('#view').innerHTML=`<div class="content"><p class="error-message">${esc(e.message)}</p></div>`;window.desktop?.onClose(()=>desktop.closed());document.querySelector('[data-window="close"]').onclick=()=>desktop.closed();document.querySelector('[data-window="minimize"]').onclick=()=>desktop.window('minimize')}}
   const composing=new WeakSet();
   document.addEventListener('compositionstart',e=>composing.add(e.target),true);
   document.addEventListener('compositionend',e=>composing.delete(e.target),true);
@@ -1002,7 +995,7 @@ window.App = (()=>{
     status();
     for(const kind of kinds)changed(kind);
   }
-  return {init,detailModal,snapshot,applyPrefs,refreshChapterContext,refreshPane,chapterTree,addChapter,importBackup,applyShared,syncInput,refreshMatches,get busy(){return composing.has(document.activeElement)||Writer.composing||Graph.busy||!!ui.drag;},get state(){return state},ui,changed,flush,status,render,renderPane,activateView,unmount,beforeViewChange,resizeWriting,tools,view,toast,modal,closeModal,linkPicker,chips,references,remove,go,browse,jump,exportFile,remember,actions};
+  return {init,detailModal,snapshot,applyPrefs,get revision(){return dirty;},refreshChapterContext,refreshPane,chapterTree,addChapter,importBackup,applyShared,syncInput,refreshMatches,get busy(){return composing.has(document.activeElement)||Writer.composing||Graph.busy||!!ui.drag;},get state(){return state},ui,changed,flush,status,render,renderPane,activateView,unmount,beforeViewChange,resizeWriting,tools,view,toast,modal,closeModal,linkPicker,chips,references,remove,go,browse,jump,exportFile,remember,actions};
 })();
 window.addEventListener('DOMContentLoaded',async()=>{
   try{if(!await UserSettings.restore())return;}catch{}

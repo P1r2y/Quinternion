@@ -218,7 +218,7 @@ button:disabled{cursor:default;opacity:.32}
 ${part(':root{','.icon-button,.button')}
 ${part('.html-tool,.live-tool{','#picture-status')}
 ${part('body input[type=range]:not([hidden])','.modal .modal-title-input,.modal #profile-name')}
-${part('body input[type=number]::-webkit-inner-spin-button','.preferences .font-row .pick-trigger')}
+${part('body input[type=number]::-webkit-inner-spin-button','.settings-workspace [data-field=font-family]')}
 ${part('.pick-panel{','.date-head,.colour-line')}
 ${part('.live-tool button.pick-trigger,.tool-options')}
 

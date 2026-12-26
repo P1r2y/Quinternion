@@ -22,12 +22,24 @@ Open **Calendar → Story** to organize parallel timelines, dated events and yea
 
 ## Export a manuscript
 
-In **Write → Export**, choose **Text** (`.txt`) for chapter titles and text, **Markdown** (`.md`) for headings that reflect the chapter tree, or **Backup** (`.json`) to move the full work, including local [maps](maps.md), pins and history. The save dialog filters by the format already chosen.
+In **Write → Export**, choose **Text** (`.txt`) for chapter titles and text or **Markdown** (`.md`) for headings that reflect the chapter tree. **Backup** opens the content picker. Choose compressed `.qbook` for this build, or plain `.json` for older clients. Review the estimated file size and history count before saving.
+
+## Settings
+
+Open **Settings** or press Ctrl+, on Windows. Search by name, key or `@modified`. Use the braces beside a setting to select its key in `setting.json`. Ctrl+F searches the file and Ctrl+S validates and applies changes. The file follows your settings folder. Its Windows default is `%APPDATA%\Quinternion\settings\setting.json`. Keep API keys and account information out of it.
+
+Choose light, dark, system or one custom palette. Adjust background transparency separately. On Windows this can reveal other windows. Android shows the wallpaper. Check the background before sharing your screen.
+
+In Appearance, upload a JPG, PNG or WebP image up to 20 MB. The app crops the centered image to fill the window without stretching it. Image opacity controls the blend with the paper color and defaults to 25%. Transparency controls the entire background layer. For the full image, use 100% image opacity and 0% transparency.
+
+The app stores a compressed WebP copy in your settings folder. Replacing or removing it leaves the original untouched. The picture stays out of collaboration, the image library and book backups. When moving your configuration by hand, copy both `setting.json` and the file named by `appearance.backgroundImage`. External paths and URLs are unsupported.
 
 ## Backups
 
 Windows stores work in `%APPDATA%\Quinternion\work`. Android uses private app storage.
 
-By default, the app backs up changes every 15 minutes while open and keeps 12 snapshots. Export a JSON backup before switching devices, clearing app data, or uninstalling.
+Local chapter history defaults to 60 entries per chapter. Set 1–200 entries and an optional history size cap in MB. Local limits are applied on the next new version, and do not trim shared history. Automatic backups keep complete snapshots independently of manual export choices. The default is 12 copies every 15 minutes while there are changes. You can keep 1–50 copies.
 
-A JSON backup includes local maps and references to hosted images. Back up the [server](../server/README.md) separately for the image files. Restoring a local snapshot of a shared book leaves the current session.
+For manual backups, include all categories or choose individual sections. Chapters and outlines stay in every backup. Select all history, the latest entries per chapter, a combined history size limit before compression, or none. Excluding trash also omits deleted chapters' history. Select all content and history before moving devices or clearing app data. Compressed backups are not encrypted. Imports replace the current work, including any sections omitted from the backup. Both the file and the expanded book are limited to 150 MiB.
+
+Full backups include local [maps](maps.md) and references to hosted images. Back up the [server](../server/README.md) separately for the image files. Restoring a local snapshot of a shared book leaves the current session.

@@ -116,3 +116,47 @@ test('stale parallel proposals and a changed target cannot overwrite later edits
   const p=plan(captureContext('book').snap,[{op:'link',kind:'chapters',id:'c',targetKind:'people',targetId:'a'}]);
   await p.apply({});book.chapters[0].links.push({kind:'story',id:'extra'});assert.throws(()=>p.apply({},true));
 });
+test('extract tolerates common LLM JSON formatting quirks without weakening validation',()=>{
+  const raw='<qi>{"op":"append","text":"第一段。\n\n\t第二段, }",\n}</qi>';
+  assert.deepEqual(extract(raw,'review').actions,[{op:'append',text:'第一段。\n\n\t第二段, }'}]);
+  const fenced='<qi>\n```json\n{"op":"append","text":"ok"}\n```\n</qi>';
+  assert.deepEqual(extract(fenced,'review').actions,[{op:'append',text:'ok'}]);
+  const escaped='<qi>{"op":"append","text":"a\\"b\\\\"}</qi>';
+  assert.deepEqual(extract(escaped,'review').actions,[{op:'append',text:'a"b\\'}]);
+  assert.throws(()=>extract('<qi>{"op":"read","catalog":"chapters"}</qi>','review'),/agent\.action/);
+  assert.throws(()=>extract('<qi>not json</qi>','review'),err=>err.message==='agent.action'&&err.cause==='json');
+  assert.throws(()=>extract('<qi>{"op":"delete"}</qi>','review'),err=>err.message==='agent.action'&&err.cause==='op:delete');
+  const book=fixture(),snap=captureContext('book').snap;
+  assert.equal(plan(snap,[{op:'chapter',title:'新章',parentId:''}]).steps[0].kind,'chapters');
+  assert.equal(plan(snap,[{op:'event',title:'晨会',date:'2026-12-20',time:'9:00'}]).steps[0].text.includes('09:00'),true);
+  assert.equal(plan(snap,[{op:'personFields',id:'a',fields:[{key:'年龄',value:18}]}]).steps[0].text,'年龄 · 18');
+  assert.throws(()=>plan(snap,[{op:'append',text:'  '}]),err=>err.message==='agent.action'&&err.cause==='empty');
+  assert.throws(()=>plan(snap,[{op:'replace',before:'harbour',text:'harbour'}]),err=>err.message==='agent.action'&&err.cause==='unchanged');
+  assert.throws(()=>plan(snap,[{op:'append',text:'a'},{op:'append',text:'b'}]),err=>err.message==='agent.action'&&err.cause==='duplicate');
+  assert.throws(()=>plan(snap,Array.from({length:9},()=>({op:'append',text:'x'}))),/agent\.limit/);
+});
+test('worker accepts read-only lookup tags with multi-line JSON or brief plain preambles',async()=>{
+  const workerPath=fileURLToPath(new URL('../Shared/agent-worker.js',import.meta.url));
+  const code=buildSync({entryPoints:[workerPath],bundle:true,format:'iife',target:'chrome105',write:false}).outputFiles[0].text;
+  const self={},messages=[];
+  runInNewContext(code,{self,postMessage:m=>messages.push(structuredClone(m)),URL,Set,clearTimeout,setTimeout});
+  const send=(type,value)=>self.onmessage({data:{type,...value}});
+  const respond=async text=>{
+    const raw=JSON.stringify({choices:[{message:{content:text},finish_reason:'stop'}]});
+    send('complete',{value:raw});await new Promise(r=>setImmediate(r));
+  };
+  send('start',{input:{...request,web:false,protocol:'chat',mode:'review',readBook:true,fileAccess:true,historyCount:1}});
+  await respond('我先读取第一章。\n<qi>{\n  "op": "read",\n  "targets": [{"kind":"chapters","id":"c1"},],\n}</qi>');
+  assert.equal(messages.at(-1).kind,'read');
+  assert.deepEqual(messages.at(-1).body,{op:'read',targets:[{kind:'chapters',id:'c1'}]});
+  send('complete',{value:[{id:'c1',text:'海港'}]});await new Promise(r=>setImmediate(r));
+  await respond('我查一下对话。\n<qi>{"op":"find_message","query":"海港"}</qi>');
+  assert.equal(messages.at(-1).kind,'history');
+  send('complete',{value:[{role:'user',content:'海港'}]});await new Promise(r=>setImmediate(r));
+  await respond('我找一下文件。\n<qi>{"op":"find_file","query":"设定"}</qi>');
+  assert.equal(messages.at(-1).kind,'files');
+  send('complete',{value:[]});await new Promise(r=>setImmediate(r));
+  await respond('示例：\n~~~\n<qi>{"op":"read","catalog":"chapters"}</qi>\n~~~');
+  assert.equal(messages.at(-1).type,'result');
+  assert.deepEqual(messages.at(-1).actions,[]);
+});
