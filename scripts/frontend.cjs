@@ -39,7 +39,15 @@ const files=['index.html','styles.css','ui.css','workspace.css','layout.css','co
   }
   const assets=path.join(out,'assets');
   await fs.mkdir(path.join(assets,'type'),{recursive:true});
-  for(const item of ['icon.ico','icon.png','type/Heading.woff2','type/Interface.woff2','type/ChillRound-OFL.txt','type/Xiaolai-OFL.txt']){
+  // Windows and Android already carry native icons. Remove obsolete web
+  // copies from prior builds only when they still match our source assets.
+  for(const icon of ['icon.ico','icon.png']){
+    const previous=path.join(assets,icon);
+    try{
+      if((await fs.readFile(previous)).equals(await fs.readFile(path.join(root,'assets',icon))))await fs.unlink(previous);
+    }catch(e){if(e.code!=='ENOENT')throw e}
+  }
+  for(const item of ['type/Heading.woff2','type/Interface.woff2','type/ChillRound-OFL.txt','type/Xiaolai-OFL.txt']){
     await fs.copyFile(path.join(root,'assets',item),path.join(assets,item));
   }
   await fs.copyFile(path.join(root,'LICENSE'),path.join(assets,'LICENSE.txt'));

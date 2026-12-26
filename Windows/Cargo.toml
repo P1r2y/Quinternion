@@ -1,6 +1,6 @@
 [package]
 name = "quinternion-desktop"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/P1r2y/Quinternion"
@@ -39,9 +39,22 @@ ui-preview = ["input-ui"]
 
 [profile.release]
 strip = true
-opt-level = "s"
+opt-level = "z"
 lto = "fat"
 codegen-units = 1
+
+# Keep the shell compact, but optimize the hot JSON and archive loops for speed.
+[profile.release.package.serde_json]
+opt-level = 2
+
+[profile.release.package.flate2]
+opt-level = 2
+
+[profile.release.package."miniz_oxide:0.9.1"]
+opt-level = 2
+
+[profile.release.package.zlib-rs]
+opt-level = 2
 
 [[test]]
 name = "storage"

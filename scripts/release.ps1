@@ -64,7 +64,7 @@ try {
               'backup.mjs','restore.mjs','updates.mjs','update-public.hex','version.json','deploy.sh','Dockerfile',
               'Caddyfile','compose.yaml','.dockerignore','language.txt','README.md','QUICKSTART.zh-CN.md')
             foreach($file in $files){Add-ZipEntry $zip "$root/server/$file" "Quinternion-Server/$file"}
-            foreach($file in 'Heading.woff2','Interface.woff2','Xiaolai-OFL.txt','ChillRound-OFL.txt'){
+            foreach($file in 'Heading.woff2','Interface.woff2','Console.woff2','ConsoleHand.woff2','Xiaolai-OFL.txt','ChillRound-OFL.txt'){
                 Add-ZipEntry $zip "$root/assets/type/$file" "Quinternion-Server/type/$file"
             }
             Add-ZipEntry $zip "$root/LICENSE" 'Quinternion-Server/LICENSE'

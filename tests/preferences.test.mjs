@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loaded,snapshot} from '../Shared/chapter-history.js';
+import {loaded,snapshot,restoreVersion} from '../Shared/chapter-history.js';
 import {checked,defaults,parseSettings,fields,matchesSetting} from '../Shared/setting-schema.js';
 import {imageSize,prepareBackground,imageKey} from '../Shared/background-image.js';
 import {readFileSync} from 'node:fs';
@@ -83,6 +83,24 @@ test('an explicit pre-edit snapshot still protects a restored chapter for undo',
   loaded(book);
   assert.ok(snapshot(book,chapter,defaults(),true,true,()=>'v'));
   assert.equal(book.versions[0].text,'original');
+});
+test('restoring just after launch keeps the newer draft even at one version per chapter',()=>{
+  const chapter={id:'a',title:'Title',text:'latest'};
+  const old={chapterId:'a',id:'old',title:'Title',text:'first',at:1};
+  const book={chapters:[chapter],versions:[old]};
+  const opts={...defaults(),'history.perChapter':1};
+  loaded(book);
+  assert.equal(restoreVersion(book,chapter,old,opts,()=> 'latest'),true);
+  assert.equal(chapter.text,'first');
+  assert.equal(snapshot(book,chapter,opts,true,false,()=> 'automatic'),false);
+  assert.deepEqual(book.versions.map(v=>v.text),['latest']);
+  assert.equal(restoreVersion(book,chapter,book.versions[0],opts,()=> 'copy'),true);
+  assert.equal(chapter.text,'latest');
+  assert.deepEqual(book.versions.map(v=>v.text),['first']);
+  chapter.text='长'.repeat(350000);
+  assert.equal(restoreVersion(book,chapter,old,{...opts,'history.maxMB':1},()=> 'big'),null);
+  assert.equal(chapter.text.length,350000);
+  assert.deepEqual(book.versions.map(v=>v.text),['first']);
 });
 test('both native preference bridges know the editable keys',()=>{
   const windows=readFileSync(new URL('../Windows/src/options.rs',import.meta.url),'utf8');

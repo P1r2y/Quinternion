@@ -61,7 +61,7 @@ if(platform==='Windows'){
   limit=32*1024*1024;
   assert.equal(readFileSync(join(release,name)).toString('ascii',0,2),'PK');
 }else{
-  const code=Object.fromEntries(distribution.map(f=>[f,read(join('server',f)).replaceAll('\r\n','\n')]));
+  const code=platforms.serverSources(distribution);
   assets.add(prefix+'-Server.zip');
   name=prefix+'-server.json.gz';
   limit=2*1024*1024;

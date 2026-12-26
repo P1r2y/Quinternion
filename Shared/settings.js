@@ -1,7 +1,7 @@
 import {Preferences as config} from './preferences.js';
 import {fields,sections,partNames,matchesSetting,customColors} from './setting-schema.js';
 import {markup,tools,footer,jump,fileLabel} from './settings-view.js';
-import {loaded,snapshot} from './chapter-history.js';
+import {loaded,snapshot,restoreVersion} from './chapter-history.js';
 import {settingsEditor} from './settings-json.js';
 import {estimateController,prettySize,readBackup,saveBook} from './backups.js';
 import {parts} from './backup-format.js';
@@ -339,13 +339,21 @@ function open(initial,fillFonts){
     if(exporter.disabled||saving)return;
     exporter.disabled=true;notify('正在导出');
     try{
-      await App.flush();
+      // A user may be exporting to another drive precisely because local
+      // persistence failed. Do not clear the writer's pending/error state.
+      let unsaved=false;
+      try{await App.flush();}catch{unsaved=true;}
       if(!UI.live(exporter))return;
       const name=(App.state.title||'未命名').replace(/[<>:"/\\|?*]/g,'_');
+      const prepared=!unsaved&&inspector?.prepared(App.state,App.revision,values());
       inspector?.dispose();inspector=null;
-      const result=await saveBook(App.state,name,values(),events.signal);
+      const result=await saveBook(App.state,name,values(),events.signal,prepared);
       if(UI.live(exporter)){
-        notify('');if(result)App.closeModal();else estimate();
+        notify('');
+        if(result){
+          App.closeModal();
+          if(unsaved)App.toast('已导出当前内容，本机保存仍未完成');
+        }else estimate();
       }
     }catch(e){notify(e?.message||'导出失败',true);estimate();}
     finally{exporter.disabled=false;}
@@ -358,4 +366,4 @@ function open(initial,fillFonts){
   else query.focus({preventScroll:true});
   config.refresh();
 }
-export const Settings={open,loaded,snapshot:(book,c,force,beforeEdit)=>snapshot(book,c,values(),force,beforeEdit,N.uid),readBackup,omitted,guard:()=>current?.guard(),changed:()=>current?.refresh()};
+export const Settings={open,loaded,restoreVersion:(book,c,v)=>restoreVersion(book,c,v,values(),N.uid),snapshot:(book,c,force,beforeEdit)=>snapshot(book,c,values(),force,beforeEdit,N.uid),readBackup,omitted,guard:()=>current?.guard(),changed:()=>current?.refresh()};

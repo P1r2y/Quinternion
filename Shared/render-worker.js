@@ -155,14 +155,14 @@ function mapped(source,offset) {
 
 // Ordinary chapters are parsed as one Markdown document. For very long
 // manuscripts, stream sections at paragraph boundaries outside fences.
-function* sections(source) {
-  if (source.length <= 128000) {
+function* sections(source,dense) {
+  if (!dense&&source.length <= 128000) {
     yield source;
     return;
   }
   let start = 0,
     offset = 0,
-    block = '';
+    block = '',lines=0;
   while (offset < source.length) {
     const end = source.indexOf('\n', offset);
     if (end < 0) break;
@@ -176,7 +176,9 @@ function* sections(source) {
       else if (line === '$$') block = '$$';
       else if (line === '\\[') block = '\\]';
     }
-    if (!block && end - start > 6000 && (!line || end - start > 64000)) {
+    lines++;
+    if (!block && (end - start > 6000 || (dense&&lines>=480)) && (!line || end - start > 64000)) {
+      lines=0;
       yield source.slice(start, end + 1);
       start = end + 1;
     }
@@ -195,7 +197,7 @@ self.onmessage = ({ data }) => {
   }
   try {
     let offset=0;
-    for (const source of sections(data)) {
+    for (const source of sections(data.dense?data.source:data,data.dense)) {
       const html = mapped(source,offset);
       offset+=source.length;
       self.postMessage({ html, size: source.length, lines: source.split('\n').length });

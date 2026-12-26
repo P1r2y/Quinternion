@@ -3,7 +3,7 @@ import {mkdirSync,existsSync,readFileSync,writeFileSync,renameSync} from 'node:f
 import {join} from 'node:path';
 import {backup,DatabaseSync} from 'node:sqlite';
 import {openBook} from './book.mjs';
-import {capacity,setting,storage} from './runtime.mjs';
+import {management,setting,storage} from './runtime.mjs';
 
 const digest=s=>createHash('sha256').update(s).digest();
 const makeCode=()=>randomBytes(32).toString('hex');
@@ -33,6 +33,55 @@ export function library(defaultCode){
       if(!slug(book.id)||(!(team.id==='default'&&book.id==='main')&&!book.code))throw Error('Invalid book record');
     }
   }
+  const control=management(root);
+  const inactive=new WeakMap();
+  const titles=new WeakMap();
+  function label(team,book){
+    const live=open.get(book);
+    if(live)return live.usage().title.slice(0,160);
+    if(inactive.has(book))return inactive.get(book).title;
+    if(titles.has(book))return titles.get(book);
+    // The sidebar needs only the name of a cold book. No BLOB scans or
+    // active-book leases are involved, even on the first login after reboot.
+    const {database}=location(team.id,book.id);
+    let title='';
+    if(existsSync(database)){
+      let source;
+      try{
+        source=new DatabaseSync(database,{readOnly:true});
+        const value=source.prepare("SELECT value FROM records WHERE key='title'").get()?.value;
+        if(value)title=JSON.parse(value).slice(0,160);
+      }catch{/* A missing label must not block access to the other books. */}
+      finally{source?.close();}
+    }
+    titles.set(book,title);
+    return title;
+  }
+  // Opening the management page must not displace an active writer or load a
+  // full manuscript into the sync cache. Inspect each dormant book once.
+  function usage(team,book){
+    const state=open.get(book);
+    if(state)return state.usage();
+    if(inactive.has(book))return inactive.get(book);
+    const {database}=location(team.id,book.id);
+    const info={title:'',revision:0,bookBytes:0,galleryBytes:0,galleryCount:0};
+    if(existsSync(database)){
+      const source=new DatabaseSync(database,{readOnly:true});
+      try{
+        info.revision=source.prepare('SELECT revision FROM project WHERE singleton=1').get()?.revision||0;
+        if(info.revision){
+          const title=source.prepare("SELECT value FROM records WHERE key='title'").get()?.value;
+          info.title=title?JSON.parse(title):'';
+          info.bookBytes=source.prepare('SELECT 1+coalesce(sum(length(CAST(value AS BLOB))+length(key)+4),0) AS n FROM records').get().n;
+        }
+        if(source.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pictures'").get())
+          Object.assign(info,source.prepare('SELECT coalesce(sum(coalesce(bytes,length(content))),0) AS galleryBytes,count(*) AS galleryCount FROM pictures').get());
+      }finally{source.close();}
+    }
+    info.title=info.title.slice(0,160);
+    inactive.set(book,info);
+    return info;
+  }
   function save(){
     writeFileSync(registry+'.new',JSON.stringify(teams),{mode:0o600,flush:true});
     renameSync(registry+'.new',registry);
@@ -44,6 +93,8 @@ export function library(defaultCode){
   function evict(book){
     const state=open.get(book);
     if(!state||state.busy||state.db.isTransaction||state.deviceList().length)return false;
+    const info=state.usage();
+    inactive.set(book,{...info,title:info.title.slice(0,160)});
     open.delete(book);
     state.close();
     return true;
@@ -62,7 +113,7 @@ export function library(defaultCode){
         if(!idle.some(([other])=>evict(other)))return null;
       }
       const {directory,database}=location(team.id,book.id);
-      state=openBook(directory,database);
+      state=openBook(directory,database,control.forBook(team,book));
       state.busy=0;
       open.set(book,state);
     }
@@ -115,43 +166,74 @@ export function library(defaultCode){
     const dir=join(root,'backups');
     mkdirSync(dir,{recursive:true,mode:0o700});
     writeFileSync(join(dir,'library-'+Date.now()+'.json'),JSON.stringify(teams),{flag:'wx',mode:0o600});
+    await control.backup(join(dir,'management-'+Date.now()+'.sqlite3'));
     for(const team of teams)for(const book of team.books)await snapshot(team,book);
   }
-  async function request({action,team:teamId='default',book:bookId='main',name,id}){
+  async function request({action,team:teamId='default',book:bookId='main',name,id,limits,policyVersion,page=0}){
     const [team,book]=identify(teamId,bookId);
     if(action==='create'){
       if(!slug(name)||find(name))throw Error('exists');
       change(()=>teams.push({id:name,paused:false,books:[{id:'main',paused:false,code:makeCode()}]}),()=>teams.pop());
+      const created=find(name);
+      control.forBook(created,created.books[0]).event(action);
       return {ok:true};
     }
     if(!team)throw Error('Missing team');
     if(action==='addBook'){
       if(!slug(name)||team.books.some(b=>b.id===name))throw Error('exists');
       change(()=>team.books.push({id:name,code:makeCode(),paused:false}),()=>team.books.pop());
+      control.forBook(team,team.books.at(-1)).event(action);
       return {ok:true};
     }
     if(!book)throw Error('Missing book');
     const state=open.get(book);
+    const meter=control.forBook(team,book);
+    const members=b=>open.get(b)?.deviceList().filter(d=>!d.paused).length||0;
+    if(action==='overview'){
+      const size=20;
+      if(!Number.isSafeInteger(page)||page<0||page>=Math.ceil(team.books.length/size))throw Error('page');
+      const rows=team.books.slice(page*size,(page+1)*size).map(b=>{
+        const {limits,trafficBytes}=control.forBook(team,b).report(true);
+        const {title,...stats}=usage(team,b);
+        return {id:b.id,title:title.slice(0,160),paused:team.paused||b.paused,limits,
+          usage:{...stats,members:members(b),trafficBytes}};
+      });
+      return {rows,page,pages:Math.ceil(team.books.length/size)};
+    }
     if(action==='status'){
       const devices=state?.deviceList()||[];
-      const members=b=>open.get(b)?.deviceList().filter(d=>!d.paused).length||0;
+      const stats=usage(team,book);
       return {
         teams:teams.map(t=>({id:t.id,paused:t.paused,count:t.books.length,online:t.books.reduce((sum,b)=>sum+members(b),0)})),
-        books:team.books.map(b=>({id:b.id,paused:b.paused,online:members(b)})),
-        path:bookPath(team.id,book.id),devices,capacity,
-        revision:state?.revision()??null,teamPaused:team.paused,bookPaused:book.paused
+        books:team.books.map(b=>({id:b.id,paused:b.paused,online:members(b),title:label(team,b)})),
+        path:bookPath(team.id,book.id),devices,capacity:meter.limits.members,
+        revision:stats.revision,title:stats.title.slice(0,160),teamPaused:team.paused,bookPaused:book.paused,
+        usage:{members:devices.filter(d=>!d.paused).length,bookBytes:stats.bookBytes,
+          galleryBytes:stats.galleryBytes,galleryCount:stats.galleryCount},
+        ...meter.report()
       };
     }
+    if(action==='setLimits'||action==='resetLimits'){
+      const result=meter.configure(limits,policyVersion,action==='resetLimits');
+      state?.applyLimits();
+      return result;
+    }
     if(action==='code')return {code:book.code||defaultCode};
-    if(action==='backup')return snapshot(team,book);
+    if(action==='backup'){
+      const result=await snapshot(team,book);
+      if(result.filename)meter.event(action);
+      return result;
+    }
     if(action==='pause'||action==='resume'){
       if(!state?.pauseDevice(id,action==='pause'))throw Error('Missing device');
+      meter.event(action,{device:id.slice(-6)});
       state.wake();return {ok:true};
     }
     if(['pauseTeam','resumeTeam','pauseBook','resumeBook'].includes(action)){
       const target=action.endsWith('Team')?team:book;
       const old=target.paused;
       change(()=>target.paused=action.startsWith('pause'),()=>target.paused=old);
+      for(const b of target===team?team.books:[book])control.forBook(team,b).event(action);
       if(target.paused)for(const item of target===team?team.books:[book]){
         const current=open.get(item);
         current?.disconnect();
@@ -164,6 +246,7 @@ export function library(defaultCode){
     clearInterval(timer);
     for(const state of open.values())state.close();
     open.clear();
+    control.close();
   }
   return {serve,request,backupAll,close,wake(){closing=true;for(const state of open.values())state.wake();}};
 }

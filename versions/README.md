@@ -10,6 +10,12 @@ From 0.9.9, each component has a signed feed and its own history. Choose the dow
 | Android | [Android versions](../Android/versions/) | [Android/update.json](../Android/update.json) |
 | Server | [Server versions](../server/versions/) | [server/update.json](../server/update.json) |
 
+## 1.0.3 · 2026-12-27
+
+[Release notes](1.0.3/README.md) · [正式版更新公告](1.0.3/README.zh-CN.md)
+
+[Windows](https://github.com/P1r2y/Quinternion/releases/tag/windows-v1.0.3) · [Android](https://github.com/P1r2y/Quinternion/releases/tag/android-v1.0.3) · [Server](https://github.com/P1r2y/Quinternion/releases/tag/server-v1.0.3)
+
 ## 1.0.2 Beta · 2026-12-26
 
 [Windows notes](../Windows/versions/1.0.2/notes.json) · [Android notes](../Android/versions/1.0.2/notes.json)

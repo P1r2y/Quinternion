@@ -80,9 +80,12 @@ export function pack(book){
   for(let i=versions.length-1;i>=0;i--){
     const {text,...fields}=book.versions[i],current=recent.get(fields.chapterId);
     let payload=text;
-    if(typeof current==='string'){
+    if(text===current)payload=null;
+    else if(typeof current==='string'){
       const edit=textEdit(current,text);
-      if(!edit||bytes(JSON.stringify(edit))<bytes(JSON.stringify(text)))payload=edit;
+      // Even a fully escaped UTF-16 unit occupies at most six JSON bytes.
+      // Small edits do not require serializing the whole chapter again.
+      if(edit.insert.length*6+64<text.length||bytes(JSON.stringify(edit))<bytes(JSON.stringify(text)))payload=edit;
     }
     versions[i]=[fields,payload];
     recent.set(fields.chapterId,text);
@@ -126,17 +129,19 @@ export function unpack(envelope){
 }
 async function collect(stream,measure){
   let size=0;
+  let keep=!measure||measure==='preview';
   const reader=stream.getReader(),chunks=[];
   try{
     for(;;){
       const {done,value}=await reader.read();
       if(done)break;
       size+=value.byteLength;checkSize(size);
-      if(!measure)chunks.push(value);
+      if(keep&&measure==='preview'&&size>8*1024*1024){chunks.length=0;keep=false;}
+      if(keep)chunks.push(value);
     }
   }catch(error){await reader.cancel().catch(()=>{});throw error}
   finally{reader.releaseLock()}
-  return {size,blob:measure?null:new Blob(chunks)};
+  return {size,blob:keep?new Blob(chunks):null};
 }
 export async function encodeBackup(state,options,measure=false){
   const book=selectBook(state,options),packed=options['backup.format']==='qbook';

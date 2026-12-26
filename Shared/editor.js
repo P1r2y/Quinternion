@@ -1,4 +1,6 @@
 import './controls.js';
+import {chapterList} from './chapter-list.js';
+window.chapterList=chapterList;
 import {UserSettings} from './user-settings.js';
 window.UserSettings=UserSettings;
 import {Preferences} from './preferences.js';
@@ -95,7 +97,7 @@ window.Writer = (() => {
     if (!s) {
       const text = chapter.text || '';
       const old = counts.get(chapter);
-      s = { state: null, text, words: old?.text === text ? old.words : words(text) };
+      s = { state: null, text, words: old?.text === text ? old.words : words(text), hasBang:text.includes('!') };
       counts.delete(chapter);
       sessions.set(chapter, s);
       Object.defineProperty(chapter, 'text', {
@@ -112,6 +114,7 @@ window.Writer = (() => {
           s.text = String(value ?? '').replace(/\r\n?/g, '\n');
           s.scroll = null;
           s.words = words(s.text);
+          s.hasBang = s.text.includes('!');
           s.state = null;
           if (current === chapter && editor) {
             clearFind();
@@ -156,6 +159,38 @@ window.Writer = (() => {
       recent.delete(oldest);
     }
     return s;
+  }
+  // An edit inside a tag can change whether the entire tag counts as prose.
+  // A hosted tag spans at most 327 UTF-16 units. Merge nearby edits before
+  // counting so the same tag isn't charged twice in a multi-cursor edit.
+  function countChanges(s,update){
+    let added=0,removed=0,part;
+    const before=update.startState.doc,after=update.state.doc;
+    if(!s.hasBang)update.changes.iterChanges((_a,_b,_x,_y,inserted)=>{
+      if(!s.hasBang&&inserted.toString().includes('!'))s.hasBang=true;
+    });
+    function finish(){
+      if(!part)return;
+      const {a,b,x,y}=part;
+      const left=before.sliceString(a,b),right=after.sliceString(x,y);
+      const diff=N.delta(N.prose(left),N.prose(right));
+      added+=diff.added;removed+=diff.removed;
+    }
+    update.changes.iterChanges((a,b,x,y,inserted)=>{
+      const text=inserted.toString();
+      if(!s.hasBang){
+        added+=words(text);removed+=words(before.sliceString(a,b));return;
+      }
+      if(!part||part.b<a-332){
+        finish();
+        part={a:Math.max(0,a-332),x:Math.max(0,x-332)};
+      }
+      part.b=Math.min(before.length,b+332);
+      part.y=Math.min(after.length,y+332);
+    });
+    finish();
+    s.words+=added-removed;
+    return {added,removed};
   }
   function selectionStatus() {
     const label = document.getElementById('selection-count');
@@ -219,14 +254,8 @@ window.Writer = (() => {
         }
         if (update.docChanged) {
           Preview.changed();
-          let added = 0,
-            removed = 0;
-          update.changes.iterChanges((from, to, _a, _b, inserted) => {
-            removed += words(update.startState.doc.sliceString(from, to));
-            added += words(inserted.toString());
-          });
+          const {added,removed}=countChanges(s,update);
           s.text = null;
-          s.words += added - removed;
           const isRemote = update.transactions.some((tr) => tr.annotation(Transaction.remote));
           if (isRemote || update.transactions.some(tr=>tr.annotation(agentEdit))) {
             App.changed('chapters');
@@ -400,9 +429,7 @@ window.Writer = (() => {
       editor.dispatch(tr);
       return;
     }
-    tr.changes.iterChanges((from, to, _a, _b, inserted) => {
-      s.words += words(inserted.toString()) - words(tr.startState.doc.sliceString(from, to));
-    });
+    countChanges(s,tr);
     s.state = tr.state;
     s.text = null;
     App.changed('chapters');
@@ -426,7 +453,7 @@ window.Writer = (() => {
         const cached=sessions.get(chapter);
         if(cached?.state){
           const tr=cached.state.update({changes:change,annotations:[agentEdit.of(person.id),isolateHistory.of('full')]});
-          cached.words+=words(change.insert)-words(tr.startState.doc.sliceString(change.from,change.to));
+          countChanges(cached,tr);
           cached.state=tr.state;cached.text=null;
           if(cached.scroll)cached.scroll=cached.scroll.map(tr.changes);
           if(cached.place)cached.place={...cached.place,position:tr.changes.mapPos(cached.place.position)};

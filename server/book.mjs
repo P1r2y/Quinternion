@@ -7,17 +7,17 @@ const decompress = promisify(gunzip);
 import { DatabaseSync } from 'node:sqlite';
 import { checkBook, patch, expandText, sparsePatch } from './wire.mjs';
 
-import { capacity } from './runtime.mjs';
+import { defaults } from './runtime.mjs';
 import { createPresence } from './presence.mjs';
-const limit = 150 * 1024 * 1024;
+const limit = defaults.bookBytes;
 const logLimit = 12 * 1024 * 1024;
 const maxRevisions = 4096;
 const pullBudget = 8 * 1024 * 1024;
 let reading=0,buffered=0,encodingBytes=0;
 const receiveBudget=limit+24*1024*1024;
 
-export function openBook(directory,database){
-  const {announce,roster,displayName,blocked,deviceList,pauseDevice,reset}=createPresence(capacity);
+export function openBook(directory,database,meter){
+  const {announce,roster,displayName,blocked,deviceList,pauseDevice,reset,resize,admit,claim}=createPresence(meter.limits.members);
   const pulls = new Map();
   let pullBytes = 0;
   // Across commits, pending compression jobs can outlive their cache entries.
@@ -28,8 +28,8 @@ export function openBook(directory,database){
   const uuid = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
   const waiters = new Set();
   // Allow watch renewal and a transient duplicate for reconnecting devices.
-  const watchLimit = Math.max(48, 2 * capacity);
-  const watchBytes = Math.max(8192, 1024 + 80 * capacity);
+  let watchLimit = Math.max(48, 2 * meter.limits.members);
+  const watchBytes = Math.max(8192, 1024 + 80 * 128);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(database);
   db.exec(`
@@ -41,7 +41,10 @@ export function openBook(directory,database){
     CREATE TABLE IF NOT EXISTS changes (revision INTEGER PRIMARY KEY, data TEXT NOT NULL, size INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS receipts (device TEXT PRIMARY KEY, request TEXT NOT NULL);
   `);
-  const images = imageStore(db, fail, displayName);
+  // Reuse the strings already read or serialized for storage. Keep only keys
+  // of rows that can contain an image, including revisions and trash.
+  const imageRows = new Set();
+  const images = imageStore(db, fail, displayName, () => book, imageRows);
   const meta = db.prepare('SELECT id,revision FROM project WHERE singleton=1');
   const put = db.prepare('INSERT OR REPLACE INTO records VALUES(?,?)');
   const remove = db.prepare('DELETE FROM records WHERE key=?');
@@ -63,15 +66,39 @@ export function openBook(directory,database){
   const weight = (key, value) => Buffer.byteLength(JSON.stringify(key)) + Buffer.byteLength(value) + 2;
   for (const { key, value } of db.prepare('SELECT key,value FROM records').iterate()) {
     book[key] = JSON.parse(value);
+    if (value.includes(imageScheme)) imageRows.add(key);
     sizes.set(key, weight(key, value));
   }
   if (project) checkBook(book);
   let total = [...sizes.values()].reduce((sum, n) => sum + n, 2);
 
-  function fail(status) {
-    throw Object.assign(new Error('request failed'), { status });
+  function fail(status,reason) {
+    throw Object.assign(new Error('request failed'), { status, reason });
   }
-  function persist(next, changes, device, request, partial=false, lean=null) {
+  // Before committing a mutation, keep room for its receipt even when a
+  // commit wakes several outstanding long polls that share the same budget.
+  function reserve(res,value){
+    const release=meter.reserve(Buffer.byteLength(JSON.stringify(value)));
+    if(!release)fail(429,'trafficBytes');
+    res.releaseTraffic=release;
+  }
+  function release(res){
+    res.releaseTraffic?.();
+    res.releaseTraffic=null;
+  }
+  function reject(res,status,reason){
+    release(res);
+    if(res.destroyed||res.writableEnded)return;
+    res.statusCode=status;
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('Content-Type','application/json; charset=utf-8');
+    if(reason){
+      res.setHeader('X-Quinternion-Limit',reason);
+      try{meter.denied(reason);}catch(e){console.error('Limit event not recorded',e.code||e.name);}
+    }
+    res.end(JSON.stringify({error:true,limit:reason}));
+  }
+  function persist(res,next, changes, device, request, partial=false, lean=null) {
     const revision = (project?.revision || 0) + 1;
     const id = project?.id || randomUUID();
     const entries = [];
@@ -82,7 +109,9 @@ export function openBook(directory,database){
       nextTotal += size - (sizes.get(key) || 0);
       entries.push({ key, data, size });
     }
-    if (nextTotal > limit) fail(413);
+    if (nextTotal-1 > limit || (nextTotal-1>meter.limits.bookBytes && nextTotal>total)) fail(413,'bookBytes');
+    const reply=device?{ id,revision,accepted:true,compact:true,delta:true,sharedPins:true,presence:true }:{project:{id,revision}};
+    reserve(res,reply);
     const journal = project ? JSON.stringify(changes) : '';
     const bytes = Buffer.byteLength(journal);
     db.exec('BEGIN IMMEDIATE');
@@ -111,7 +140,9 @@ export function openBook(directory,database){
       db.exec('ROLLBACK');
       throw error;
     }
-    for (const { key, size } of entries) {
+    for (const { key, size, data } of entries) {
+      if (data?.includes(imageScheme)) imageRows.add(key);
+      else imageRows.delete(key);
       if (size) sizes.set(key, size);
       else sizes.delete(key);
     }
@@ -122,11 +153,19 @@ export function openBook(directory,database){
     else book = next;
     total = nextTotal;
     for (const wake of waiters) wake(device, changes, bytes, null, lean);
+    return reply;
   }
   // Cache only immutable /sync reads. Presence, real-time notices and images
   // never go through this path. A commit drops all entries, even in-flight ones.
   function sendPull(res, body, compressed) {
+    release(res);
     if (res.destroyed || res.writableEnded) return;
+    if(!res.available())return reject(res,423);
+    if(res.device&&blocked(res.device))return reject(res,423);
+    if(res.device&&!admit(res.device))return reject(res,429,'members');
+    try{
+      if(!meter.spend('tx',Buffer.byteLength(body)))return reject(res,429,'trafficBytes');
+    }catch{return reject(res,503);}
     res.setHeader('Content-Type','application/json; charset=utf-8');
     res.setHeader('Cache-Control','no-store');
     if (compressed) res.setHeader('Content-Encoding','gzip');
@@ -182,19 +221,14 @@ export function openBook(directory,database){
       });
     }else deliver(Buffer.from(json),false);
   }
-  function answer(res, value, status = 200) {
-    if (res.destroyed || res.writableEnded) return;
+  function answer(res, value) {
+    if (res.destroyed || res.writableEnded) return release(res);
     const json = JSON.stringify(value);
-    res.statusCode = status;
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store');
     if (json.length > 4096 && res.compress && !res.imagePayload) {
       gzip(json, { level: 3 }, (error, compressed) => {
-        if (res.destroyed) return;
-        if (!error) res.setHeader('Content-Encoding', 'gzip');
-        res.end(error ? json : compressed);
+        sendPull(res,error?json:compressed,!error);
       });
-    } else res.end(json);
+    } else sendPull(res,json,false);
   }
   function watch(res, { revision, device, compact, awareness, sharedPins, pictureVersion, delta }) {
     if (waiters.size >= watchLimit) fail(429);
@@ -203,7 +237,7 @@ export function openBook(directory,database){
       waiters.delete(finish);
       res.off('close', finish);
       if (res.destroyed) return;
-      const reply = { revision: project.revision, compact: true, delta:true, sharedPins: true, presence: true, pictureVersion:images.version };
+      const reply = { revision: project.revision, compact: true, delta:true, sharedPins: true, presence: true, pictureVersion:images.version, imageChecks:true };
       if (awareness) reply.roster = initial || roster(device, awareness.cursor, awareness.known);
       if (compact === true && revision + 1 === project.revision && changes) {
         if (device === sender) reply.own = true;
@@ -265,30 +299,49 @@ export function openBook(directory,database){
     if (path === '/v1/init') {
       if (project) fail(409);
       const next = validate(() => checkBook(input.book));
-      persist(
-        next,
+      const receipt=persist(
+        res,next,
         Object.keys(next).map((key) => ({ key }))
       );
-      return answer(res, { project });
+      return answer(res,receipt);
     }
     if (!project || input.id !== project.id) fail(409);
     const { revision, device, request, changes } = input;
+    if(path==='/v1/presence'&&input.leave){
+      if(!uuid.test(device))fail(400);
+      const result=announce(input);
+      for(const wake of waiters)if(wake.peer&&wake.peer!==device)wake();
+      return answer(res,result);
+    }
     if (path === '/v1/images') {
+      if(device!=null&&!uuid.test(device))fail(400);
+      if(!admit(device))fail(429,'members');
       res.imagePayload = true;
-      const previous=images.version, result=images(input);
+      const previous=images.version, result=images(input,meter.limits,value=>reserve(res,value));
       if(images.version!==previous)for(const wake of waiters)wake();
       return answer(res, result);
     }
     if (path === '/v1/presence') {
       if (!uuid.test(device)) fail(400);
+      if(!admit(device))fail(429,'members');
+      reserve(res,!input.profile&&!displayName(device)?{needProfile:true}:{metrics:true});
       const receipt = validate(() => announce(input));
       for (const wake of waiters) if (wake.peer && wake.peer !== device) wake();
       return answer(res, receipt);
     }
     if (!Number.isSafeInteger(revision) || revision < 0 || revision > project.revision) fail(409);
-    if (path === '/v1/watch') return watch(res, input);
+    if (path === '/v1/watch'){
+      if(!uuid.test(device))fail(400);
+      if(!admit(device))fail(429,'members');
+      res.device=device;
+      return watch(res, input);
+    }
     if (path !== '/v1/sync') fail(404);
     if (!uuid.test(device) || !Array.isArray(changes) || (changes.length && !uuid.test(request))) fail(400);
+    const settle=claim(device);
+    if(!settle)fail(429,'members');
+    res.once('close',()=>settle(res.writableFinished&&res.statusCode===200));
+    res.device=device;
     // Only one batch per device is in flight. Commit and its receipt share a transaction.
     const duplicate = !!request && receipt.get(device)?.request === request;
     if (revision !== project.revision || duplicate || changes.length === 0) {
@@ -301,8 +354,7 @@ export function openBook(directory,database){
     const partial = validate(()=>sparsePatch(book,full));
     const next = partial || validate(()=>checkBook(patch(book,full),book));
     const lean = input.delta===true ? {changes,bytes:res.inputSize} : null;
-    persist(next,full,device,request,!!partial,lean);
-    answer(res, { ...project, accepted: true, compact: true, delta:true, sharedPins: true, presence: true });
+    answer(res,persist(res,next,full,device,request,!!partial,lean));
   }
 
   function acceptsGzip(header='') {
@@ -320,6 +372,7 @@ export function openBook(directory,database){
   }
   async function serve(req,res,available){
     try {
+      res.available=available;
       if (
         req.method !== 'POST' ||
         !['/v1/info', '/v1/init', '/v1/sync', '/v1/watch', '/v1/presence', '/v1/images'].includes(req.url)
@@ -336,6 +389,7 @@ export function openBook(directory,database){
             ? 49152
             : req.url === '/v1/watch' ? watchBytes : 8192;
       if (Number(req.headers['content-length']) > max) fail(413);
+      if (Number(req.headers['content-length']) > meter.remaining()) fail(429,'trafficBytes');
       res.compress = acceptsGzip(req.headers['accept-encoding']);
       let input;
       let held=0;
@@ -346,11 +400,13 @@ export function openBook(directory,database){
         for await (const part of req) {
           size += part.length;
           if (size > max) fail(413);
+          if(size>meter.remaining())fail(429,'trafficBytes');
           if (buffered+part.length>receiveBudget)fail(429);
           buffered+=part.length;
           held+=part.length;
           parts.push(part);
         }
+        if(!meter.spend('rx',size))fail(429,'trafficBytes');
         try {
           let bytes = parts.length === 1 ? parts[0] : Buffer.concat(parts, size);
           parts.length = 0;
@@ -367,14 +423,21 @@ export function openBook(directory,database){
         buffered-=held;
         reading--;
       }
+      if(res.destroyed)return;
       if(!available())fail(423);
       api(req.url, input, res);
     } catch (error) {
       if (!error.status) console.error('Database or service error:', error.code || error.name);
-      answer(res, { error: true }, error.status || 500);
+      reject(res,error.status||500,error.reason);
     }
   }
   const wake=()=>{for(const waiter of waiters)waiter()};
   return {db,serve,deviceList,pauseDevice,wake,revision:()=>project?.revision??0,
+    usage:()=>({revision:project?.revision??0,title:book.title||'',bookBytes:project?total-1:0,...images.usage()}),
+    applyLimits(){
+      resize(meter.limits.members);
+      watchLimit=Math.max(48,2*meter.limits.members);
+      wake();
+    },
     disconnect(){reset();wake();},close(){wake();db.close();}};
 }

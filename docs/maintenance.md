@@ -1,5 +1,7 @@
 # Maintaining Quinternion
 
+For client and server interface changes, follow the [Quinternion design guide](design.zh-CN.md). Check the matching client components before adding a new visual pattern.
+
 ## Release one component
 
 Each platform has its own version, signed feed and Git tag. The npm version identifies the shared tools and offline handbook. A platform change can ship without changing the npm version or the other native application.
@@ -28,4 +30,4 @@ Preserve `.local/android-release/` and `.local/release-signing/` on the release 
 
 - **Windows** verifies the signed feed, download size, SHA-256 and executable before replacement. Close the app before restoring the adjacent `.previous-*` file to the original name.
 - **Android** checks the package, version and signing certificate. The system asks for installation approval. Fix regressions with a higher version code. Export before uninstalling.
-- **Server** backs up books before a confirmed upgrade. The launcher activates verified code after a successful start. To return to the shipped code, stop the service and move `data/updates/active.json` aside. Preserve databases and keys. Follow the [backup instructions](../server/README.md) for content recovery. Changes to the launcher, deployment files or fonts require the standalone server ZIP.
+- **Server** backs up books before a confirmed upgrade. The launcher activates verified code after a successful start. To return to the shipped code, stop the service and move `data/updates/active.json` aside. Preserve databases and keys. Follow the [backup instructions](../server/README.md) for content recovery. Changes to the launcher, deployment files or base fonts require the standalone server ZIP. The code update also embeds both supplemental console fonts with their copyright and OFL notices. Verify those files in the ZIP and in the update bundle.

@@ -4,12 +4,25 @@ use rusqlite::{params, Connection, OpenFlags};
 use serde_json::{json,Value};
 use std::{fs, io::{Read,Write}, path::Path};
 
+// Apply the import size limit while streaming, before rotating any snapshots.
+const MAX_BACKUP:usize=150*1024*1024;
+struct BoundedArchive<W>{out:W,left:usize}
+impl<W:Write> Write for BoundedArchive<W>{
+    fn write(&mut self,buf:&[u8])->std::io::Result<usize>{
+        if buf.len()>self.left{return Err(std::io::Error::other("archive.tooLarge"));}
+        let len=self.out.write(buf)?;
+        self.left-=len;
+        Ok(len)
+    }
+    fn flush(&mut self)->std::io::Result<()>{self.out.flush()}
+}
+
 // Read a consistent WAL snapshot on a separate connection. Copy each JSON
 // record directly into the compressor without loading or decoding the book.
 fn snapshot(dir:&Path) -> Result<Vec<u8>,Box<dyn std::error::Error>> {
     let mut source=Connection::open_with_flags(dir.join("workspace.sqlite3"),OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let tx=source.transaction()?;
-    let mut zip=GzEncoder::new(Vec::new(),Compression::fast());
+    let mut zip=BoundedArchive{out:GzEncoder::new(Vec::new(),Compression::fast()),left:MAX_BACKUP};
     zip.write_all(b"{")?;
     {
         let mut meta=tx.prepare("SELECT key,value FROM meta WHERE substr(key,1,1)!='_' AND key NOT IN ('cloud','team')")?;
@@ -38,7 +51,9 @@ fn snapshot(dir:&Path) -> Result<Vec<u8>,Box<dyn std::error::Error>> {
     }
     zip.write_all(b"}")?;
     tx.commit()?;
-    Ok(zip.finish()?)
+    let compressed=zip.out.finish()?;
+    if compressed.len()>MAX_BACKUP{return Err("archive.tooLarge".into());}
+    Ok(compressed)
 }
 
 pub fn archive(dir:&Path,action:&str,id:Option<i64>,keep:usize) -> Result<Value,Box<dyn std::error::Error>> {

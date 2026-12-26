@@ -1,4 +1,6 @@
-import {markdown,upload,pictures,forgetPictures,forgetPicture,clearPictures} from './pictures.js';
+import {markdown,upload,pictures,forgetPictures,forgetPicture,clearPictures,checkPictures,retryChecks} from './pictures.js';
+
+import {referenceList,followReference,leaveLocation} from './picture-references.js';
 
 let current;
 const size=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(2)+' MB';
@@ -6,7 +8,17 @@ function time(ms){
   const d=new Date(ms);
   return N.dayKey(d)+' '+[d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':');
 }
-function insert(item) {
+async function insert(item,check,button) {
+  if(button.disabled)return;
+  if(check){
+    button.disabled=true;
+    try{
+      const {missing}=await Collaboration.images({op:'status',hashes:[item.hash]});
+      if(!UI.live(button))return;
+      if(missing.includes(item.hash)){forgetPicture(item.hash);App.toast('图像缺失');refresh();return;}
+      button.disabled=false;
+    }catch(e){button.disabled=false;if(UI.live(button))App.toast(String(e.message||e));return;}
+  }
   if(!App.state.chapters.length){App.toast('请先添加章节');return;}
   App.closeModal();
   App.go('write',App.ui.chapter);
@@ -24,11 +36,172 @@ function describe(item){
     fields.push(['原图',size(item.originalBytes)+' · '+item.originalW+' × '+item.originalH]);
   return fields.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+N.esc(value)+'</dd></div>').join('');
 }
-function details(item) {
+// History stays read-only. Resolve only hosted image tags, leaving the rest
+// of the source as text and preserving the exact snapshot for restore.
+function historyPictures(host,text){
+  if(!App.state.cloud||App.state.cloud.auth?.lan||!text.includes('quinternion-image:'))return null;
+  const fragment=document.createDocumentFragment();
+  let start=0;
+  for(const match of text.matchAll(/!\[([^\]\n]{0,240})\]\(quinternion-image:([a-f0-9]{64})\)/g)){
+    const image=new Image();
+    image.alt=match[1]||'图片';image.dataset.picture=match[2];
+    fragment.append(text.slice(start,match.index),image);
+    start=match.index+match[0].length;
+  }
+  if(!start)return null;
+  fragment.append(text.slice(start));
+  host.replaceChildren(fragment);
+  pictures(host);
+  return ()=>forgetPictures(host);
+}
+function showReferences(item,review,project,deleting,resume){
+  const target={hash:item.hash,seq:item.seq,count:item.count};
+  const label=item.name+(item.count>1?' · '+item.count+' 条记录':'');
+  const thumb='<img alt="" src="data:image/webp;base64,'+N.esc(item.thumb)+'">';
+  App.detailModal(deleting?'删除图片':'引用位置',
+    '<div class="picture-subject">'+thumb+'<strong class="picture-name">'+N.esc(label)+'</strong></div><div id="picture-review"></div>',
+    deleting?'<button class="button" data-action="modal-close">取消</button><button id="confirm-picture-delete" class="button primary">确定删除</button>':
+      '<button class="button" data-action="modal-close">返回</button>');
+  const box=document.getElementById('picture-review'),confirm=document.getElementById('confirm-picture-delete');
+  const live=()=>UI.live(box)&&project===App.state.cloud?.id;
+  let pending=false,guard;
+  const busy=value=>{
+    pending=value;
+    for(const button of box.querySelectorAll('button'))button.disabled=value;
+    if(confirm)confirm.disabled=value||!!guard;
+  };
+  function protectConfirmation(){
+    if(!confirm)return;
+    // Ignore a second tap during the handoff from the previous dialog.
+    if(resume){
+      const cancel=confirm.previousElementSibling;
+      cancel.disabled=true;
+      setTimeout(()=>{if(cancel.isConnected)cancel.disabled=false;},350);
+    }
+    clearTimeout(guard);confirm.disabled=true;
+    guard=setTimeout(()=>{guard=0;if(live()&&!pending)confirm.disabled=false;},450);
+  }
+  function stale(){
+    if(live())App.closeModal(false);
+    App.toast('记录已更新');refresh();
+  }
+  function render(changed=false){
+    box.replaceChildren();
+    protectConfirmation();
+    if(!review)return;
+    if(review.stale){stale();return;}
+    const summary=document.createElement('p');
+    if(!deleting){if(!review.total)summary.textContent='暂无引用';}
+    else if(!review.last)summary.textContent='还有相同图片，删除这组记录不会影响引用';
+    else if(review.total)summary.textContent='删除后，以下位置将显示「图像缺失」';
+    if(summary.textContent)box.append(summary);
+    if(changed){
+      const notice=document.createElement('p');notice.setAttribute('role','status');
+      notice.textContent='引用已变化，请重新确认';box.append(notice);
+    }
+    if(!review.total)return;
+    const head=document.createElement('div');
+    head.className='picture-ref-head';head.textContent='引用位置'+' · '+review.total;
+    const list=referenceList(review.items,async hit=>{
+      if(!live())return;
+      const position={hit,y:box.closest('.modal-body').scrollTop};
+      const query=document.getElementById('picture-search')?.value||'';
+      const savedPages=current?.stack.slice()||[];
+      const scroll=current?.host.scrollTop||0;
+      let loading=false;
+      const back=async()=>{
+        if(loading)return;
+        if(project!==App.state.cloud?.id){leaveLocation();return;}
+        loading=true;
+        try{
+          if(App.ui.view==='write')App.snapshot();
+          const next=await Collaboration.images({...target,op:'references',offset:review.offset,confirmation:review.confirmation});
+          if(project!==App.state.cloud?.id)return;
+          leaveLocation();
+          App.closeModal(false);App.go('images');
+          const input=document.getElementById('picture-search');
+          if(current&&input&&(input.value!==query||savedPages.length||scroll)){
+            input.value=query;
+            current.stack=savedPages;
+            current.load(false,scroll);
+          }
+          if(next.stale){stale();return;}
+          details(item,true);
+          showReferences(item,next,project,deleting,position);
+        }catch(err){App.toast(String(err.message||err));}
+        finally{loading=false;}
+      };
+      if(followReference(hit,item,back))return;
+      busy(true);
+      try{
+        const next=await Collaboration.images({...target,op:'references'});
+        if(live()){review=next;render(true);}
+      }catch(e){if(live())App.toast(String(e.message||e));}
+      finally{if(live())busy(false);}
+    },resume?.hit);
+    if(deleting)box.append(head);
+    box.append(list);
+    const body=box.closest('.modal-body');
+    if(resume){
+      const {y}=resume;resume=null;
+      requestAnimationFrame(()=>{
+        if(!live())return;
+        body.scrollTop=y;
+        const focus=list.querySelector('[data-returned]')||list.firstElementChild;
+        focus?.focus({preventScroll:true});
+        focus?.scrollIntoView({block:'nearest',inline:'nearest'});
+      });
+    }else body.scrollTop=0;
+    if(!review.offset&&!review.next)return;
+    const pages=document.createElement('div');pages.className='photo-pages';
+    for(const [name,offset] of [['上页',review.previous],['下页',review.next]]){
+      const b=document.createElement('button');b.className='button';b.textContent=name;
+      if(offset==null)continue;
+      b.onclick=async()=>{
+        busy(true);
+        try{
+          const page=await Collaboration.images({...target,op:'references',offset,confirmation:review.confirmation});
+          if(!live())return;
+          const changed=page.confirmation!==review.confirmation;
+          review=page;render(changed);
+        }catch(e){if(live())App.toast(String(e.message||e));}
+        finally{if(live())busy(false);}
+      };
+      pages.append(b);
+    }
+    box.append(pages);
+  }
+  render();
+  if(!confirm)return;
+  confirm.onclick=async()=>{
+    if(!live()||confirm.disabled)return;
+    busy(true);
+    try{
+      const result=await Collaboration.images({...target,op:'delete',confirmation:review?.confirmation});
+      if(result.stale){stale();return;}
+      if(result.changed||result.blocked){
+        if(!live())return;
+        if(result.confirmation){review=result;render(true);}
+        else{App.toast('请更新协作服务端后再删除被引用的图片');App.closeModal();}
+        return;
+      }
+      if(!result.removed)throw Error('服务器响应无效');
+      if(result.last!==false)forgetPicture(item.hash);
+      if(live())App.closeModal(false);
+      App.toast('已删除');refresh();
+    }catch(err){if(live())App.toast(String(err.message||err));}
+    finally{if(live())busy(false);}
+  };
+}
+function details(item,referencePreview) {
   const project=App.state.cloud.id;
+  leaveLocation();
+  document.getElementById('toast')?.classList.remove('visible');
   App.modal('图片','<strong class="picture-name">'+N.esc(item.name)+'</strong><div class="photo-full"><img data-picture="'+item.hash+'" alt="图片"></div>'+
     '<dl class="photo-info">'+describe(item)+'</dl><div id="upload-history"></div>',
-    '<button class="button" id="picture-remove">删除</button><button class="button primary" id="picture-insert">插入</button>');
+    '<button class="button" id="picture-remove">删除</button>'+
+    (referencePreview?'<button class="button" id="picture-refs">'+N.icon('link')+'引用位置</button>':'')+
+    '<button class="button primary" id="picture-insert">插入</button>');
   const box=document.querySelector('.photo-full');
   pictures(box);
   const obs=new MutationObserver(()=>{
@@ -52,22 +225,21 @@ function details(item) {
     }catch(e){App.toast(String(e.message||e));}
   }
   if(item.count>1)history();
-  document.getElementById('picture-insert').onclick=()=>insert(item);
-  document.getElementById('picture-remove').onclick=()=>{
-    App.modal('删除','<p class="picture-name">'+N.esc(item.name)+' · '+item.count+' 条记录</p>',
-      '<button class="button" data-action="modal-close">取消</button><button id="confirm-picture-delete" class="button primary">删除</button>');
-    document.getElementById('confirm-picture-delete').onclick=async e=>{
-      if(App.state.cloud?.id!==project)return;
-      e.target.disabled=true;
-      try {
-        const result=await Collaboration.images({op:'delete',hash:item.hash,seq:item.seq,count:item.count});
-        if(!result.blocked&&!result.stale&&project===App.state.cloud?.id)forgetPicture(item.hash);
-        if(UI.live(e.target))App.closeModal();
-        App.toast(result.blocked?'作品或历史仍在引用':result.stale?'记录已更新':'已删除');
-        refresh();
-      }catch(err){e.target.disabled=false;App.toast(String(err.message||err));}
-    };
-  };
+  document.getElementById('picture-insert').onclick=e=>insert(item,referencePreview,e.currentTarget);
+  async function inspect(e){
+    const button=e.currentTarget;
+    if(project!==App.state.cloud?.id||button.disabled)return;
+    button.disabled=true;
+    try{
+      const review=referencePreview?await Collaboration.images({op:'references',hash:item.hash,seq:item.seq,count:item.count}):null;
+      if(!UI.live(button))return;
+      if(referencePreview&&!review?.stale&&!review?.confirmation)throw Error('服务器响应无效');
+      showReferences(item,review,project,button.id==='picture-remove');
+    }catch(err){if(UI.live(button))App.toast(String(err.message||err));}
+    finally{button.disabled=false;}
+  }
+  document.getElementById('picture-remove').onclick=inspect;
+  if(referencePreview)document.getElementById('picture-refs').onclick=inspect;
 }
 
 function stop(){
@@ -76,7 +248,8 @@ function stop(){
   current.abort.abort();
   current=null;
 }
-function refresh(version){
+function refresh(version,checks){
+  if(checks!==undefined)checkPictures(checks);
   const s=current;
   if(!s || version!=null && s.version>=version)return;
   clearTimeout(s.delay);
@@ -85,7 +258,7 @@ function refresh(version){
 function mount(){
   stop();
   const host=App.view(), toolbar=Dock.tools;
-  const s=current={abort:new AbortController(),stack:[],serial:0};
+  const s=current={host,abort:new AbortController(),stack:[],serial:0};
   const live=()=>s===current && host.isConnected;
   App.tools('<button class="button" id="picture-merge" hidden>合并</button>'+
     N.button('刷新','picture-refresh','restore')+'<button id="picture-upload" class="button primary">'+N.icon('plus')+'上传</button>',
@@ -99,7 +272,7 @@ function mount(){
     const message=String(e.message||e);
     return message.includes('服务地址')?'服务端未启用图床':message;
   }
-  function render(items){
+  function render(items,referencePreview){
     const fragment=document.createDocumentFragment();
     for(const item of items){
       if(!/^[a-f0-9]{64}$/.test(item.hash))continue;
@@ -113,20 +286,20 @@ function mount(){
       if(item.count>1) {
         const tag=document.createElement('small');tag.textContent=item.count+' 条';preview.append(tag);
       }
-      preview.onclick=()=>details(item);
+      preview.onclick=()=>details(item,referencePreview);
       const info=document.createElement('div');
       info.innerHTML='<div class="photo-caption"><strong>'+N.esc(item.name)+'</strong>'+
         '<button class="icon-button" title="插入" aria-label="插入">'+N.icon('plus')+'</button></div>'+
         '<p><span>'+N.esc(item.author)+'</span><time>'+time(item.at)+'</time></p>'+
         '<p><span>'+item.w+' × '+item.h+'</span><span title="'+item.size+' B">'+size(item.size)+'</span></p>';
-      info.querySelector('button').onclick=()=>insert(item);
+      info.querySelector('button').onclick=e=>insert(item,referencePreview,e.currentTarget);
       info.querySelector('strong').onclick=preview.onclick;
       card.append(preview,info);
       fragment.append(card);
     }
     rows.replaceChildren(fragment);
   }
-  s.load=async(reset=false)=>{
+  s.load=async(reset=false,scroll)=>{
     if(!live())return;
     if(reset)s.stack=[];
     const id=++s.serial;
@@ -145,7 +318,8 @@ function mount(){
       const page=await Collaboration.images({op:'list',query:search.value.trim(),before:s.stack.at(-1)});
       if(!live()||id!==s.serial)return;
       s.version=page.version;
-      render(page.items);
+      render(page.items,page.referencePreview===true);
+      if(scroll!=null)host.scrollTop=scroll;
       merge.hidden=!page.duplicates;
       merge.textContent='合并 '+page.duplicates;
       status.textContent=page.items.length?'':search.value?'无结果':'暂无图片';
@@ -208,4 +382,4 @@ function cacheSettings(){
     finally{button.disabled=false;}
   };
 }
-export const Shelf={mount,stop,refresh,cacheSettings};
+export const Shelf={mount,stop,refresh,cacheSettings,historyPictures,leaveLocation,retryChecks};

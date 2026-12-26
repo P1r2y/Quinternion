@@ -8,112 +8,152 @@
   <script defer src="/admin/app.js"></script>
 </head>
 <body>
-  <header>
-    <div class="wrap row">
-      <span class="signature">Quinternion</span>
-      <div class="actions">
-        <button id="theme" class="icon-button">
-          <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
-          <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5a9 9 0 1 1-11-11 8.6 8.6 0 0 0 11 11Z"/></svg>
-        </button>
-        <button id="lang" lang="zh-CN">简体中文</button>
-        <button id="out" hidden data-t="out">Sign out</button>
-      </div>
+<header class="titlebar">
+  <div class="brand">
+    <button id="menu" hidden data-icon="sidebar" data-tip="directory" aria-expanded="false" aria-controls="groups" class="icon-button"></button>
+    <span class="signature">Quinternion</span>
+  </div>
+  <nav class="tabs" role="tablist" id="navigation" hidden>
+    <button id="tab-traffic" role="tab" aria-controls="traffic" aria-selected="true" data-t="book"></button>
+    <button id="tab-devices" role="tab" aria-controls="devices" aria-selected="false" data-t="device"></button>
+    <button id="tab-events" role="tab" aria-controls="events" aria-selected="false" data-t="records"></button>
+  </nav>
+  <div class="actions">
+    <span id="connection" role="status" hidden></span>
+    <button id="theme" class="icon-button"><span class="sun" data-icon="sun"></span><span class="moon" data-icon="moon"></span></button>
+    <button id="lang" class="plain" lang="zh-CN">简体中文</button>
+    <button id="service" class="icon-button" data-icon="more" data-tip="server" hidden></button>
+    <button id="out" class="icon-button" data-icon="exit" data-tip="out" hidden></button>
+  </div>
+</header>
+<main>
+  <form id="login">
+    <h1 data-t="admin">Server admin</h1>
+    <div class="field">
+      <input id="code" type="password" required autocomplete="current-password" maxlength="256" spellcheck="false">
+      <button type="button" data-icon="help" id="help-open" data-tip="find" class="icon-button"></button>
     </div>
-  </header>
-  <main class="wrap">
-    <form id="login">
-      <svg class="book" viewBox="0 0 48 48" aria-hidden="true"><path d="M4 9q11-3 20 3 9-6 20-3v29q-11-3-20 3-9-6-20-3zM24 12v29M11 16q4-.6 8 1m-8 6q4-.6 8 1"/></svg>
-      <h1 data-t="admin">Server admin</h1>
-      <input id="code" type="password" required autocomplete="current-password" maxlength="256" spellcheck="false" placeholder="Admin code" aria-label="Admin code">
-      <button id="enter" class="primary" data-t="enter">Sign in</button>
-      <details><summary data-t="find">Where is my code?</summary><p data-t="hint"></p></details>
-    </form>
-    <div id="dashboard" hidden>
+    <button id="enter" class="primary" data-t="enter">Sign in</button>
+  </form>
+  <div id="dashboard" hidden>
+    <button id="shade" data-tip="close" tabindex="-1" hidden></button>
+    <nav id="groups">
+      <section>
+        <div class="row">
+          <h2 data-t="teams"></h2>
+          <button id="add" class="icon-button" data-icon="plus" data-tip="add"></button>
+        </div>
+        <label class="filter" id="team-filter" hidden><span data-icon="search"></span><input id="team-query" type="search" data-search="searchTeams" maxlength="80"></label>
+        <div class="choices" id="teamlist"></div>
+      </section>
+      <section>
+        <div class="row">
+          <h2 data-t="books"></h2>
+          <div class="actions">
+            <button id="overview" class="icon-button" data-tip="overview" data-icon="table"></button>
+            <button id="add-book" class="icon-button" data-icon="plus" data-tip="addBook"></button>
+          </div>
+        </div>
+        <label class="filter"><span data-icon="search"></span><input id="book-query" type="search" data-search="searchBooks" maxlength="80"></label>
+        <div class="choices" id="booklist"></div>
+      </section>
+      <button class="plain" id="suspend"></button>
+    </nav>
+    <div class="workspace" id="team">
       <div class="row heading">
-        <div class="actions"><h1 data-t="server">Server</h1><span id="connection" role="status"></span></div>
-        <div class="actions"><span id="version"></span><button id="check" data-t="check">Check for updates</button></div>
+        <div class="identity">
+          <h1 id="book-name"></h1><span id="paused" hidden></span>
+        </div>
+        <div class="actions">
+          <button id="refresh" class="icon-button" data-icon="refresh" data-tip="refresh"></button>
+          <button id="book-suspend"></button>
+          <button id="edit-limits" class="primary"><span data-icon="sliders"></span><span data-t="editLimits"></span></button>
+        </div>
       </div>
+      <div id="alerts" role="status" hidden></div>
+      <section id="traffic" role="tabpanel" aria-labelledby="tab-traffic">
+        <div class="metrics" id="metrics"></div>
+        <div class="access">
+          <div class="field">
+            <input id="address" readonly aria-label="Server URL">
+            <button id="copy" class="icon-button" data-icon="copy" data-tip="copy"></button>
+          </div>
+          <button id="secret"><span data-icon="key"></span><span data-t="secret"></span></button>
+          <button id="snapshot"><span data-icon="archive"></span><span data-t="save"></span></button>
+        </div>
+        <section class="chart-card">
+          <div class="row">
+            <h2 data-t="trafficTrend"></h2>
+            <div class="segments" id="range"><button data-days="7">7d</button><button data-days="30">30d</button></div>
+          </div>
+          <div class="legend">
+            <span class="rx"><span data-t="inbound"></span> <b id="rx"></b></span>
+            <span class="tx"><span data-t="outbound"></span> <b id="tx"></b></span>
+            <time id="chart-info"></time>
+          </div>
+          <div id="chart"></div>
+        </section>
+      </section>
+      <section id="devices" role="tabpanel" aria-labelledby="tab-devices" hidden></section>
+      <section id="events" role="tabpanel" aria-labelledby="tab-events" hidden></section>
+    </div>
+  </div>
+  <dialog id="limits" aria-labelledby="limits-title">
+    <form id="policy" novalidate>
+      <div class="dialog-head"><h2 id="limits-title" data-t="editLimits"></h2><button class="icon-button" id="policy-close" type="button" data-tip="close" data-icon="close"></button></div>
+      <div class="dialog-body">
+        <div id="policy-fields"></div>
+        <div id="policy-warning" role="status" hidden></div>
+        <div id="policy-error" role="alert" hidden></div>
+      </div>
+      <div class="actions form-actions">
+        <button type="button" class="plain" id="policy-reset" data-t="defaults"></button>
+        <button type="button" id="policy-cancel" data-t="cancel"></button>
+        <button type="submit" class="primary" id="policy-save" data-t="saveLimits"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="overview-dialog" aria-labelledby="overview-heading">
+    <div class="dialog-head"><h2 id="overview-heading" data-t="overview"></h2><button class="icon-button" id="overview-close" data-tip="close" data-icon="close"></button></div>
+    <div id="overview-body" class="dialog-body"></div>
+    <div class="actions form-actions pager"><button id="prev-page" data-t="previous"></button><span id="page"></span><button id="next-page" data-t="next"></button></div>
+  </dialog>
+  <dialog id="service-dialog" aria-labelledby="service-heading">
+    <div class="dialog-head"><h2 id="service-heading" data-t="server"></h2><button class="icon-button" id="service-close" data-tip="close" data-icon="close"></button></div>
+    <div class="dialog-body">
+      <div class="row"><span id="version"></span><button id="check" data-t="check"></button></div>
       <section id="offer" hidden>
         <h2 id="available"></h2>
         <div id="notes"></div>
-        <div class="row">
-          <p class="muted" id="restart"></p>
-          <div class="actions"><button id="later" data-t="later">Later</button>
+        <p id="restart"></p>
+        <div class="actions form-actions"><button id="later" data-t="later">Later</button>
           <button id="install" class="primary" data-t="apply">Update and restart</button></div>
-        </div>
       </section>
-      <div class="layout">
-        <nav id="groups">
-          <section>
-            <div class="row">
-              <h2><span data-t="teams">Teams</span> <span class="muted" id="teamCount"></span></h2>
-              <button id="add" class="icon-button" data-tip="add">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
-              </button>
-            </div>
-            <div class="choices" id="teamlist"></div>
-            <button class="secondary" id="suspend"></button>
-          </section>
-          <section>
-            <div class="row">
-              <h2><span data-t="books">Books</span> <span class="muted" id="bookCount"></span></h2>
-              <button id="add-book" class="icon-button" data-tip="addBook">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
-              </button>
-            </div>
-            <div class="choices" id="booklist"></div>
-            <button class="secondary" id="book-suspend"></button>
-          </section>
-        </nav>
-        <div class="content" id="team">
-          <section>
-            <div class="row">
-              <h2 class="path"><span id="team-title"></span><span id="title"></span></h2>
-              <span id="paused" class="badge" hidden></span>
-            </div>
-            <div class="split">
-              <input id="address" readonly aria-label="Server URL">
-              <button id="copy" data-t="copy">Copy address</button>
-              <button id="secret" class="primary" data-t="secret">Copy code</button>
-            </div>
-            <p id="local" class="muted" hidden data-t="local"></p>
-          </section>
-          <section>
-            <div class="row">
-              <h2><span data-t="devices">Online devices</span> <span class="muted" id="count"></span></h2>
-              <button id="refresh" class="icon-button" data-tip="refresh">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 9a8.5 8.5 0 1 0 0 6M20 4v5h-5"/></svg>
-              </button>
-            </div>
-            <div id="devices"></div>
-          </section>
-          <section class="row">
-            <h2><span data-t="backup">Backup</span> <span class="muted" id="revision"></span></h2>
-            <button id="snapshot" data-t="save">Back up now</button>
-          </section>
-        </div>
-      </div>
-      <footer class="row">
-        <a href="https://github.com/P1r2y/Quinternion/releases" rel="noreferrer" data-t="download">Download client</a>
-        <a href="https://github.com/P1r2y/Quinternion/tree/main/server" rel="noreferrer" data-t="guide">Setup guide</a>
-      </footer>
+      <a href="https://github.com/P1r2y/Quinternion/releases" rel="noreferrer" data-t="download"></a>
+      <a href="https://github.com/P1r2y/Quinternion/tree/main/server" rel="noreferrer" data-t="guide"></a>
     </div>
-    <dialog id="prompt" aria-labelledby="question">
-      <form id="form">
-        <h2 id="question"></h2>
+  </dialog>
+  <dialog id="prompt" aria-labelledby="question">
+    <form id="form">
+      <div class="dialog-head"><h2 id="question"></h2></div>
+      <div class="dialog-body">
         <p id="explain"></p>
         <input id="entry" type="text" maxlength="31" spellcheck="false" autocomplete="off" autocapitalize="none">
         <div id="error" role="alert"></div>
-        <div class="actions"><button id="cancel" type="button" data-t="cancel">Cancel</button><button class="primary" id="confirm"></button></div>
-      </form>
-    </dialog>
-    <dialog id="manual" aria-labelledby="manual-label">
-      <h2 id="manual-label" data-t="manual"></h2>
-      <input id="clip" readonly aria-labelledby="manual-label">
-      <div class="actions"><button id="done" class="primary" data-t="done">Done</button></div>
-    </dialog>
-    <div id="toast" role="status" hidden></div>
-  </main>
+      </div>
+      <div class="actions form-actions"><button id="cancel" type="button" data-t="cancel"></button><button class="primary" id="confirm"></button></div>
+    </form>
+  </dialog>
+  <dialog id="manual" aria-labelledby="manual-label">
+    <div class="dialog-head"><h2 id="manual-label" data-t="manual"></h2></div>
+    <div class="dialog-body"><input id="clip" readonly aria-labelledby="manual-label"></div>
+    <div class="actions form-actions"><button id="done" class="primary" data-t="done"></button></div>
+  </dialog>
+  <dialog id="help" aria-labelledby="help-title">
+    <div class="dialog-head"><h2 id="help-title" data-t="find"></h2><button class="icon-button" data-icon="close" id="help-close" data-tip="close"></button></div>
+    <div class="dialog-body" data-t="hint"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</main>
 </body>
 </html>

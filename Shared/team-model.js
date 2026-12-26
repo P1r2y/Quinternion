@@ -164,7 +164,7 @@ function mergedText(base, host, client, key, batches) {
     return host.slice(0,from+shift)+insert+host.slice(to+shift);
   }
 }
-function mergeRows(before, remote, local) {
+function mergeRows(before, remote, local, conflict) {
   if (![before, remote, local].every((rows) => Array.isArray(rows) && rows.every((row) => row?.id))) return;
   const oldRows = new Map(before.map((row) => [row.id, row]));
   const rows = new Map(remote.map((row) => [row.id, row]));
@@ -174,19 +174,45 @@ function mergeRows(before, remote, local) {
     if (equal(row, old)) continue;
     const changed = rows.get(row.id);
     if (!old || !changed) {
+      if(old||changed&&!equal(changed,row))conflict();
       rows.set(row.id, row);
       continue;
     }
     const result = { ...changed };
     for (const key of new Set([...Object.keys(row), ...Object.keys(old)])) {
       if (equal(old[key], row[key])) continue;
+      if(!equal(changed[key],old[key])&&!equal(changed[key],row[key]))conflict();
       if (Object.hasOwn(row, key)) result[key] = row[key];
       else delete result[key];
     }
     rows.set(row.id, result);
   }
-  for (const id of oldRows.keys()) rows.delete(id);
+  for(const [id,old] of oldRows){
+    if(rows.has(id)&&!equal(rows.get(id),old))conflict();
+    rows.delete(id);
+  }
   return [...rows.values()];
+}
+// If an item survived a concurrent deletion, restoration must not discard
+// the archived copy. Re-key only collisions and preserve links inside a branch.
+export function restoreItems(state,entry,uid){
+  const {kind,items}=entry;
+  const used=new Set([...groups,'maps'].flatMap(k=>(state[k]||[]).map(x=>x.id)));
+  const remap=new Map();
+  for(const item of items)if(used.has(item.id))remap.set(item.id,uid());
+  const rows=items.map(item=>({...item,id:remap.get(item.id)??item.id}));
+  const valid=new Set([...state[kind],...rows].map(x=>x.id));
+  for(const row of rows){
+    if(kind==='chapters'&&row.parentId){
+      row.parentId=remap.get(row.parentId)??row.parentId;
+      if(!valid.has(row.parentId))row.parentId=null;
+    }
+    if(kind==='story'&&remap.has(row.timeline))row.timeline=remap.get(row.timeline);
+    if(remap.size&&row.links)row.links=row.links.map(link=>
+      link.kind===kind&&remap.has(link.id)?{...link,id:remap.get(link.id)}:link);
+  }
+  for(const row of rows)state[kind].push(row);
+  return remap.size>0;
 }
 export function apply(base, ops, batches) {
   const result = { ...base },
@@ -212,10 +238,12 @@ export function apply(base, ops, batches) {
           if (equal(before[field], after[field])) continue;
           let v = after[field];
           if (!equal(current[field], before[field]) && !equal(current[field], v)) {
+            let nested=false;
             const joined =
               field === 'text' && [before[field], current[field], v].every((x) => typeof x === 'string')
                 ? mergedText(before[field], current[field], v, key, batches)
-                : mergeRows(before[field], current[field], v);
+                : mergeRows(before[field], current[field], v,()=>{nested=true;});
+            if(nested)conflicts.push({key,field});
             if (joined !== undefined) v = joined;
             else {
               conflicts.push({ key, field });
@@ -224,6 +252,12 @@ export function apply(base, ops, batches) {
           if (v === undefined) delete value[field];
           else value[field] = v;
         }
+      } else if(before && (current===null || after===null) &&
+          /^(chapters|people|queue|story|boards|pins)\//.test(key) && !key.endsWith('/@')){
+        // A delete only covers the revision the deleting writer saw. Keep
+        // the edited record live and the deleting writer's snapshot in trash.
+        value=current??after;
+        conflicts.push({key,field:'deletion'});
       } else {
         conflicts.push({ key });
       }

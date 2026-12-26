@@ -38,7 +38,8 @@ function save(){
       try{localStorage.removeItem('quinternion-archive-due');}catch{}
     }
     return time;
-  })().catch(e=>{App.toast('本地备份失败');throw e;}).finally(()=>{busy=null;due=0;schedule()});
+  })().catch(e=>{App.toast(String(e?.message||e).includes('archive.tooLarge')?
+    '超过自动备份上限，已保留旧备份，请手动选择导出内容':'本地备份失败');throw e;}).finally(()=>{busy=null;due=0;schedule()});
   return busy;
 }
 function setPeriod(minutes){

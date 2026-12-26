@@ -1,0 +1,6 @@
+{
+  "version": "1.0.3",
+  "date": "2026-12-27",
+  "en": "Review synced image references and jump to the original passage. Return to the same list position after reading. Improved touch targets and landscape navigation, faster long outlines and previews, and safer conflict recovery. An oversized automatic backup keeps your previous copy. Update the collaboration server to 1.0.3 for reference review.",
+  "zh-CN": "图床可查看并跳转到已同步的引用，返回时保留页码和位置。改善窄屏触控、横屏返回、长书目录与长文预览。协作冲突保留副本，自动备份超限时保留旧档。删除最后一份图片前可核对引用，需要配套的 1.0.3 服务端。"
+}

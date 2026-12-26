@@ -35,6 +35,40 @@ fn empty(revision: i64) -> Patch {
     }
 }
 #[test]
+fn bulk_writes_preserve_unicode_and_reject_truncated_payloads() {
+    let mut patch = empty(19);
+    patch.upserts.push(Record {
+        kind: "chapters".into(),
+        id: "a".into(),
+        position: -1048576,
+        value: json!({"id":"a","text":"江水𠀀\r\n".repeat(30000)}),
+    });
+    let original = serde_json::to_vec(&patch).unwrap();
+    let restored = storage::decode_patch(&original).unwrap();
+    assert_eq!(serde_json::to_vec(&restored).unwrap(),original);
+    assert!(storage::decode_patch(&original[..original.len()-5]).is_err());
+    assert!(storage::decode_patch(b"invalid").is_err());
+}
+
+#[test]
+fn chapter_positions_roundtrip_without_entering_manuscript_data() {
+    let dir = dir();
+    let mut store = LocalStore::open(&dir).unwrap();
+    let mut patch = empty(0);
+    patch.meta.insert("id".into(),json!("work"));
+    for (id,position) in [("a",0),("b",1048576),("c",-1048576)] {
+        patch.upserts.push(Record{
+            kind:"chapters".into(), id:id.into(), position, value:json!({"id":id,"text":id}),
+        });
+    }
+    store.save(patch).unwrap();
+    drop(store);
+    let read = LocalStore::open(&dir).unwrap().load().unwrap();
+    assert_eq!(read["chapterPositions"],json!([-1048576,0,1048576]));
+    assert_eq!(read["state"]["chapters"][0]["id"],"c");
+    assert!(read["state"].get("chapterPositions").is_none());
+}
+#[test]
 fn migration_and_incremental_edits_preserve_legacy() {
     let dir = dir();
     let text = "长夜未尽。".repeat(200_000);

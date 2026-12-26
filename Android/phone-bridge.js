@@ -96,9 +96,13 @@
     const state = Object.fromEntries(meta);
     for (const kind of kinds) state[kind] = [];
     rows.sort((a,b) => a.position-b.position);
-    for (const row of rows) state[row.kind].push(row.value);
+    const chapterPositions=[];
+    for (const row of rows) {
+      state[row.kind].push(row.value);
+      if(row.kind==='chapters')chapterPositions.push(row.position);
+    }
     if (state.cloud) state.cloud.base = Object.fromEntries(shadow);
-    return {revision,state};
+    return {revision,state,chapterPositions};
   }
   async function save(patch) {
     // Freeze the outgoing patch before awaiting a previous disk revision.

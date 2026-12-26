@@ -131,7 +131,8 @@ function draw() {
   chapter=Writer.chapter;
   panel.inert=true;
   mathStyle();
-  if (Writer.length > 128000) {
+  const dense=Writer.view.state?.doc?.lines>1800;
+  if (Writer.length > 128000||dense) {
     const fragments = new WeakMap();
     observer = new IntersectionObserver(
       (entries) => {
@@ -240,7 +241,11 @@ function draw() {
         frame = requestAnimationFrame(pump);
       }
     };
-    worker.postMessage(Writer.chapter.text);
+    // All block offsets address CodeMirror's LF-only document, even when
+    // a chapter restored from an older backup still carries Windows CRLF.
+    const text=Writer.chapter.text;
+    const source=text.includes('\r')?Writer.view.state.doc.toString():text;
+    worker.postMessage(dense?{source,dense:true}:source);
   } catch {
     fail();
   }

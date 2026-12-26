@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 // A backup does not need to know the sync code.
 const {database,directory}=storage();
-if(!existsSync(database)&&!existsSync(join(directory,'library.json'))){
+if(!existsSync(database)&&!existsSync(join(directory,'library.json'))&&!existsSync(join(directory,'management.sqlite3'))){
   throw Error('No books found. For Docker use docker compose exec -T sync node backup.mjs');
 }
 const books=library(null);

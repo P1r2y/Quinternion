@@ -14,7 +14,12 @@ async function snapshot(){
     for(const key of ['chapters','people','queue','story','boards','maps','trash','versions'])state[key]=[];
     for(const row of rows.sort((a,b)=>a.position-b.position))state[row.kind].push(row.value);
     const raw=new Blob([JSON.stringify(state)]);
-    return new Response(raw.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+    // Never rotate out a usable backup for one that the importer will reject.
+    const limit=150*1024*1024;
+    if(raw.size>limit)throw Error('archive.tooLarge');
+    const zipped=await new Response(raw.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+    if(zipped.size>limit)throw Error('archive.tooLarge');
+    return zipped;
   } finally{db.close();}
 }
 async function archive({action,id,keep=12}){

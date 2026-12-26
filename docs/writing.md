@@ -20,6 +20,12 @@ For a [LAN room](lan.md), both Windows and Android can host or join. To work thr
 
 Open **Calendar → Story** to organize parallel timelines, dated events and yearly holidays. See the [story calendar guide](story-calendar.md).
 
+## Image references
+
+In a cloud project, open an image and choose **Used in** to visit its references. History and Trash open read-only previews. **Back to references** returns to the list. Only synced content is visible to the server.
+
+Deleting one of several identical uploads keeps the image available. Confirming removal of the last copy leaves the Markdown intact and shows **Image missing** in previews. Uploading identical stored image content resolves the references again. Save any images you need before deleting them. Reference review and confirmed removal require a matching server update.
+
 ## Export a manuscript
 
 In **Write → Export**, choose **Text** (`.txt`) for chapter titles and text or **Markdown** (`.md`) for headings that reflect the chapter tree. **Backup** opens the content picker. Choose compressed `.qbook` for this build, or plain `.json` for older clients. Review the estimated file size and history count before saving.

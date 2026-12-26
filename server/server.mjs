@@ -1,5 +1,5 @@
 import {createServer} from 'node:http';
-import {capacity,connectionCode,container,setting,storage,language} from './runtime.mjs';
+import {capacity,bounds,connectionCode,container,setting,storage,language} from './runtime.mjs';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {library} from './library.mjs';
@@ -28,7 +28,9 @@ const server=createServer({requestTimeout:90000,headersTimeout:12000},async(req,
     res.end();
   }
 });
-server.maxConnections=Math.max(128,8*capacity);
+// Leave room for long polls, sync and administration even when a single book
+// has a higher explicit capacity than the server's default.
+server.maxConnections=Math.max(2*bounds.members[1]+64,8*capacity);
 server.listen(port,host,()=>{
   writeFileSync(join(storage().directory,'running.pid'),String(process.pid),{mode:0o600});
   console.log((language()==='zh-CN'?'五纸帖同步服务监听端口 ':'Quinternion sync listening on port ')+server.address().port);

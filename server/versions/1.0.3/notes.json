@@ -1,0 +1,6 @@
+{
+  "version": "1.0.3",
+  "date": "2026-12-27",
+  "en": "Set per-book limits for online devices, daily or monthly transfer, book size, image file size, gallery storage and image count. Compare books, review traffic and manage devices in the new console. Review image references before removal. Back up the data directory, registry and credentials before updating. Upgrade clients to 1.0.3 for full support.",
+  "zh-CN": "管理页可按作品设置在线人数、日或月流量、作品容量、单图大小、图床容量和图片张数。新增用量总览、流量趋势和操作记录。支持图床引用查询，删除前复核最新引用。升级前请备份数据目录、团队目录表和密钥，建议客户端同步升级到 1.0.3。"
+}

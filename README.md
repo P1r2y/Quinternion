@@ -1,10 +1,10 @@
-# Quinternion · 1.0.2 Beta
+# Quinternion · 1.0.3
 
 **English** · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/P1r2y/Quinternion/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/P1r2y/Quinternion/actions/workflows/ci.yml)
-[![Windows 1.0.2 Beta](https://img.shields.io/badge/Windows-1.0.2%20Beta-2463a6?style=flat-square)](Windows/)
-[![Android 1.0.2 Beta](https://img.shields.io/badge/Android-1.0.2%20Beta-2463a6?style=flat-square)](Android/)
+[![Windows 1.0.3](https://img.shields.io/badge/Windows-1.0.3-2463a6?style=flat-square)](Windows/)
+[![Android 1.0.3](https://img.shields.io/badge/Android-1.0.3-2463a6?style=flat-square)](Android/)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](Windows/Cargo.toml)
 [![CodeMirror 6](https://img.shields.io/badge/CodeMirror-6-D33B33?style=flat-square&logo=codemirror&logoColor=white)](Shared/editor.js)
 [![Node.js 24](https://img.shields.io/badge/Node.js-24-417E38?style=flat-square&logo=nodedotjs&logoColor=white)](server/README.md)
@@ -16,9 +16,9 @@ Keep your outline, characters, plot threads, calendar, and maps beside your draf
 
 ## Quick start
 
-[Windows x64 installer](https://github.com/P1r2y/Quinternion/releases/download/windows-v1.0.2/Quinternion-1.0.2-Setup-x64.exe) · [Android](https://github.com/P1r2y/Quinternion/releases/download/android-v1.0.2/Quinternion-1.0.2.apk) · [Version history](versions/README.md)
+[Windows x64 installer](https://github.com/P1r2y/Quinternion/releases/download/windows-v1.0.3/Quinternion-1.0.3-Setup-x64.exe) · [Android](https://github.com/P1r2y/Quinternion/releases/download/android-v1.0.3/Quinternion-1.0.3.apk) · [Version history](versions/README.md)
 
-**Beta release.** [Windows 1.0.2 notes](Windows/versions/1.0.2/notes.json) · [Changes since 0.9.9](versions/1.0.0/README.md) · [Standalone Windows EXE](https://github.com/P1r2y/Quinternion/releases/tag/windows-v1.0.2). Back up your work before updating. The [writing agent](docs/agent.md) is optional and off by default. It uses an API you configure.
+**1.0.3 stable** · [Release notes](versions/1.0.3/README.md) · [Standalone Windows EXE](https://github.com/P1r2y/Quinternion/releases/tag/windows-v1.0.3). Back up your book before updating. Image reference review requires server 1.0.3. The optional [writing agent](docs/agent.md) is off by default and uses an API you configure.
 
 No account is required. The app opens in English by default. Switch to Simplified Chinese in **Settings**.
 
@@ -26,9 +26,9 @@ No account is required. The app opens in English by default. Switch to Simplifie
 
 **Updates** · Each platform has its own signed update feed. Choose **Settings → Check for updates** to see the changes and download size for this device.
 
-**Self-hosting** · [Download the server](https://github.com/P1r2y/Quinternion/releases/download/server-v1.0.0/Quinternion-1.0.0-Server.zip) · [Setup guide](server/README.md)
+**Self-hosting** · [Download the server](https://github.com/P1r2y/Quinternion/releases/download/server-v1.0.3/Quinternion-1.0.3-Server.zip) · [Setup guide](server/README.md)
 
-Host several teams and books on one server. Each book has its own address, access code, and database. The admin page opens in English and has a language switch in the header.
+Host several teams and books on one server. Each book has its own address, access code and database. Administrators can set separate limits for online devices, data transfer, book size and image storage. The admin page opens in English and has a language switch in the header.
 
 To build on Windows, install the [prerequisites](docs/build.md) first.
 
@@ -44,7 +44,7 @@ npm start
 | --- | --- |
 | Writers | [Writing and backups](docs/writing.md) · [Built-in agent](docs/agent.md) · [Story calendar](docs/story-calendar.md) · [Widgets](docs/widgets.md) |
 | Source | [Windows](Windows/) · [Android](Android/) · [Shared editor](Shared/) · [Server](server/) |
-| Developers | [Build and test](docs/build.md) · [Map integration](docs/maps.md) · [Sync server](server/README.md) |
+| Developers | [Build and test](docs/build.md) · [UI guide (Chinese)](docs/design.zh-CN.md) · [Map integration](docs/maps.md) · [Sync server](server/README.md) |
 | Maintainers | [Releases and recovery](docs/maintenance.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) |
 
 ## Contributing

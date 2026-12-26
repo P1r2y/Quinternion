@@ -16,7 +16,7 @@ export function createPresence(capacity){
     prune();
     const now = Date.now();
     const rows = Array.from(peers, ([id,entry])=>({
-      id, name:entry.card.name, last:entry.last, latency:entry.latency,
+      id, name:entry.card?.name||'', pending:!entry.card, last:entry.last, latency:entry.latency,
       editing:entry.until>now && !!entry.editing,
     }));
     for(const [id,item] of paused)if(blocked(id))rows.push({id,...item,paused:true});
@@ -28,13 +28,13 @@ export function createPresence(capacity){
     if(!entry)return false;
     for(const key of paused.keys())blocked(key);
     if(paused.size>=capacity*2)return false;
-    paused.set(id,{name:entry.card.name,last:entry.last,until:Date.now()+600000});
+    paused.set(id,{name:entry.card?.name||'',last:entry.last,until:Date.now()+600000});
     peers.delete(id);
     stamp=randomUUID();
     return true;
   }
   let stamp = randomUUID();
-  const displayName = device => peers.get(device)?.card.name;
+  const displayName = device => peers.get(device)?.card?.name;
 
   function prune() {
     const cutoff = Date.now() - maxAge;
@@ -44,6 +44,35 @@ export function createPresence(capacity){
         stamp = randomUUID();
       }
     }
+  }
+  function admit(device) {
+    prune();
+    return !blocked(device)&&(peers.has(device)||peers.size<capacity);
+  }
+  // The first sync normally precedes the profile. Share one temporary seat
+  // across retries. Failed requests must not lock the next writer out.
+  function claim(device) {
+    if(!admit(device))return null;
+    let entry=peers.get(device);
+    if(!entry){
+      entry={last:Date.now(),pending:0};
+      peers.set(device,entry);
+    }
+    if(entry.pending!==undefined)entry.pending++;
+    return accepted=>{
+      if(peers.get(device)!==entry)return;
+      if(accepted){
+        entry.last=Date.now();
+        delete entry.pending;
+      }else if(entry.pending!==undefined&&--entry.pending===0)peers.delete(device);
+    };
+  }
+  function resize(n){
+    prune();
+    capacity=n;
+    if(peers.size<=n)return;
+    for(const id of Array.from(peers.keys()).slice(n))peers.delete(id);
+    stamp=randomUUID();
   }
   function activity(value) {
     if (!value) return null;
@@ -69,7 +98,7 @@ export function createPresence(capacity){
       return {};
     }
     const prior = peers.get(device);
-    if (!prior && !profile) return { needProfile: true };
+    if (!prior?.card && !profile) return { needProfile: true };
     if (!prior && peers.size >= capacity) throw Error('人数超限');
     let card = prior?.card;
     if (profile) {
@@ -97,17 +126,17 @@ export function createPresence(capacity){
     const now = Date.now();
     const own = peers.get(device);
     if (own) own.last = now;
-    if (cursor === stamp) return { cursor, needProfile: !own };
+    if (cursor === stamp) return { cursor, needProfile: !own?.card };
     const members = [];
     for (const [id, entry] of peers) {
-      if (id === device) continue;
+      if (id === device || !entry.card) continue;
       const { name, avatar, tag } = entry.card;
       const member = { id, name, tag, latency:entry.latency };
       if (known?.[id] !== tag) member.avatar = avatar;
       if (entry.until > now && entry.editing) member.editing = { ...entry.editing, ttl: entry.until - now };
       members.push(member);
     }
-    return { cursor: stamp, members, needProfile: !own };
+    return { cursor: stamp, members, needProfile: !own?.card };
   }
-  return {announce,roster,displayName,blocked,deviceList,pauseDevice,reset(){peers.clear();stamp=randomUUID();}};
+  return {announce,roster,displayName,blocked,deviceList,pauseDevice,admit,claim,resize,reset(){peers.clear();stamp=randomUUID();}};
 }

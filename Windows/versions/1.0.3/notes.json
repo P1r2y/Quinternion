@@ -1,0 +1,6 @@
+{
+  "version": "1.0.3",
+  "date": "2026-12-27",
+  "en": "Jump from an image to its synced references, including read-only history and Trash. Review affected passages before removing the last copy. Large outlines, chapter moves and long previews do less work. Keep conflict copies and export the current draft even if a local save fails. Update the collaboration server to 1.0.3 for reference review.",
+  "zh-CN": "图床可查看并跳转到已同步的引用，历史和回收站支持只读预览。删除最后一份图片前可核对受影响的位置。优化长书目录、章节调序和长文预览，减少写盘。协作冲突保留副本，本地保存失败时仍可导出当前稿件。引用功能需要配套的 1.0.3 服务端。"
+}

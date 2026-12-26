@@ -85,6 +85,10 @@ pub struct Patch {
     pub chapter_edits: std::collections::HashMap<String, TextEdit>,
 }
 
+pub fn decode_patch(data: &[u8]) -> Result<Patch> {
+    serde_json::from_slice(data).map_err(error)
+}
+
 pub struct LocalStore {
     conn: Connection,
     pub dir: PathBuf,
@@ -152,12 +156,18 @@ impl LocalStore {
         }
         let mut stmt = self
             .conn
-            .prepare("SELECT value FROM records WHERE kind=?1 ORDER BY position")
+            .prepare("SELECT value,position FROM records WHERE kind=?1 ORDER BY position")
             .map_err(error)?;
+        let mut chapter_positions = Vec::new();
         for kind in KINDS {
             let mut items = Vec::new();
             for raw in stmt
-                .query_map([kind], |r| r.get::<_, String>(0))
+                .query_map([kind], |r| {
+                    if kind == "chapters" {
+                        chapter_positions.push(r.get::<_, i64>(1)?);
+                    }
+                    r.get::<_, String>(0)
+                })
                 .map_err(error)?
             {
                 items.push(serde_json::from_str::<Value>(&raw.map_err(error)?).map_err(error)?);
@@ -179,7 +189,11 @@ impl LocalStore {
             }
             cloud.insert("base".to_owned(), Value::Object(baseline));
         }
-        Ok(json!({"revision":self.revision()?,"state":state}))
+        Ok(Value::Object(Map::from_iter([
+            ("revision".into(),Value::from(self.revision()?)),
+            ("state".into(),Value::Object(state)),
+            ("chapterPositions".into(),Value::from(chapter_positions)),
+        ])))
     }
     fn import(&mut self, state: &Value, revision: i64) -> Result<()> {
         if state.get("version") != Some(&json!(1)) || !state.get("id").is_some_and(Value::is_string)

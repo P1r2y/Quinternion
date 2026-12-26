@@ -38,6 +38,14 @@ test('qbook and compact JSON estimates are byte-exact and do not change the book
     else assert.doesNotMatch(data.content,/never|private/);
   }
 });
+test('a reusable estimate decodes to precisely the same selected content as export',async()=>{
+  const s=fixture();
+  const opts={...defaults(),'backup.history':'count','backup.perChapter':2};
+  const preview=await encodeBackup(s,opts,'preview');
+  const data=await encodeBackup(s,opts);
+  assert.equal(preview.size,preview.blob.size);
+  assert.deepEqual(await decodeBackup(preview.blob),await decodeBackup(data.blob));
+});
 test('partial exports keep mandatory chapters, drop missing references and preserve originals',async()=>{
   const s=fixture(),original=structuredClone(s);
   const options={...defaults(),'backup.include':['maps','trash'],'backup.history':'count','backup.perChapter':1};

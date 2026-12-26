@@ -69,6 +69,18 @@ class InlinePreview extends WidgetType {
       if(!el.isConnected)return;
       paint(content,html);
       view.requestMeasure();painted?.();
+      if(this.locate){
+        this.locate=false;
+        el.classList.add('picture-target');
+        const image=content.querySelector('img[data-picture]');
+        const top=view.scrollDOM.scrollTop,until=performance.now()+2500;
+        const center=()=>requestAnimationFrame(()=>{
+          if(!el.isConnected||performance.now()>until||Math.abs(view.scrollDOM.scrollTop-top)>view.scrollDOM.clientHeight)return;
+          el.scrollIntoView({block:'center',inline:'nearest'});
+        });
+        if(image?.naturalWidth)center();
+        else image?.addEventListener('load',center,{once:true});
+      }
     }).catch(()=>{content.textContent=this.source;});
     el.ondblclick=e=>{if(!e.target.closest('input,select,button,.live-tool'))edit.click()};
     return el;
@@ -102,7 +114,7 @@ export function clearLocal(){
 export function revealRange(state,from,to) {
   return state.field(localField).list.filter(x=>x.from<to && x.to>from).map(x=>change.of(x.widget.key));
 }
-export function localPreview(){
+export function localPreview(locate=false){
   const v=Writer.view;
   if(!v||Preview.shown)return;
   const {doc,selection}=v.state;
@@ -124,5 +136,6 @@ export function localPreview(){
   if(to<=from)return;
   if(to-from>128000){App.toast('选区过长，请用整章渲染');return;}
   const widget=new InlinePreview(++serial,doc.sliceString(from,to),block);
+  widget.locate=locate===true;
   v.dispatch({effects:change.of({widget,from,to}),selection:{anchor:to}});
 }

@@ -57,8 +57,28 @@ async fn work_load(core: tauri::State<'_, Core>) -> Result<Value, String> {
 }
 #[tauri::command]
 async fn work_save(core: tauri::State<'_, Core>, patch: Patch) -> Result<Value, String> {
+    save_work(core, move || Ok(patch)).await
+}
+
+#[tauri::command]
+async fn work_save_bulk(
+    core: tauri::State<'_, Core>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<Value, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(data) if data.len() <= 150 * 1024 * 1024 => data.clone(),
+        _ => return Err("记录无效".into()),
+    };
+    save_work(core, move || storage::decode_patch(&bytes)).await
+}
+
+async fn save_work(
+    core: tauri::State<'_, Core>,
+    parse: impl FnOnce() -> Result<Patch, String> + Send + 'static,
+) -> Result<Value, String> {
     let slot = core.store.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let patch = parse()?;
         let mut slot = slot.lock().map_err(|_| "存储繁忙")?;
         let revision = slot.as_mut().ok_or("尚未打开作品")?.save(patch)?;
         Ok(json!({"revision":revision}))
@@ -236,6 +256,7 @@ fn main() {
             cloud::cloud_request,
             work_load,
             work_save,
+            work_save_bulk,
             work_recovery,
             work_folder,
             work_archive,

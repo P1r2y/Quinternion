@@ -128,7 +128,8 @@ window.App = (()=>{
   function navigation(){
     const nav=$('#navigation');if(nav.dataset.active===ui.view&&nav.children.length)return;nav.dataset.active=ui.view;if(!nav.children.length)nav.innerHTML=sections.map(([id,label,ico])=>'<button class="nav-item" data-view="'+id+'">'+icon(ico)+'<span>'+label+'</span></button>').join('');
     nav.querySelectorAll('[data-view]').forEach(b=>{const active=b.dataset.view===ui.view;b.classList.toggle('active',active);b.setAttribute('aria-current',active?'page':'false');});}
-  let treeRows=[],treeRowsById=new Map(),activeRow=null;
+  let treeRows=[],treeRowsById=new Map(),visibleChapters=[],activeRow=null,treeWindow,outlineWindow;
+  const chapterElement=id=>treeWindow?.reveal(id)||treeRowsById.get(id)?.el;
   function rowCount(row,chapter){
     if(!row||!chapter)return;
     const label=Writer.count(chapter).toLocaleString();
@@ -162,7 +163,8 @@ window.App = (()=>{
     treeRows=chapters.map(c=>({id:c.id,parentId:c.parentId,title:c.title,group:!!c.group,collapsed:ui.collapsed.has(c.id)}));
     const byId=new Map(treeRows.map(item=>[item.id,item]));treeRowsById=byId;
     const hidden=new Set();
-    const html=[];
+    const firstBuild=!visibleChapters.length;
+    const entries=visibleChapters=[];
     let ordinal=0;
     for(const {item:c,depth,hasChildren} of tree(chapters)){
       ordinal++;
@@ -170,12 +172,23 @@ window.App = (()=>{
       byId.get(c.id).ordinal=ordinal;
       if(c.parentId&&hidden.has(c.parentId)){hidden.add(c.id);continue;}
       if(ui.collapsed.has(c.id))hidden.add(c.id);
-      const toggle=hasChildren?button('展开','tree-toggle',ui.collapsed.has(c.id)?'chevron':'down',`data-id="${c.id}" aria-expanded="${!ui.collapsed.has(c.id)}"`):'<small class="row-number">'+String(ordinal).padStart(2,'0')+'</small>';
-      html.push(`<div class="tree-item ${ui.chapter===c.id?'active':''}" draggable="true" data-chapter="${c.id}" title="第 ${depth+1} 层 · ${esc(name(c))}" style="padding-left:${8+Math.min(6,depth)*9}px" tabindex="0">${toggle}${c.group?icon("folder","branch-icon"):""}<span class="tree-name">${esc(name(c))}</span><small class="row-count" aria-label="字数"></small><button class="icon-button branch-more" data-branch="${c.id}" aria-label="层级">${icon("more")}</button></div>`);
+      byId.get(c.id).visibleIndex=entries.length;
+      entries.push({item:c,depth,hasChildren,ordinal});
     }
-    host.innerHTML=html.join('');
-    for(const el of host.children)byId.get(el.dataset.chapter).el=el;
-    activeRow=byId.get(ui.chapter)?.el;rowCount(activeRow,activeChapter());
+    treeWindow?.destroy();
+    treeWindow=chapterList(host,host,entries,({item:c,depth,hasChildren,ordinal})=>{
+      const toggle=hasChildren?button('展开','tree-toggle',ui.collapsed.has(c.id)?'chevron':'down',`data-id="${c.id}" aria-expanded="${!ui.collapsed.has(c.id)}"`):'<small class="row-number">'+String(ordinal).padStart(2,'0')+'</small>';
+      return `<div class="tree-item ${ui.chapter===c.id?'active':''}" draggable="true" data-chapter="${c.id}" title="第 ${depth+1} 层 · ${esc(name(c))}" style="padding-left:${8+Math.min(6,depth)*9}px" tabindex="0">${toggle}${c.group?icon("folder","branch-icon"):""}<span class="tree-name">${esc(name(c))}</span><small class="row-count" aria-label="字数"></small><button class="icon-button branch-more" data-branch="${c.id}" aria-label="层级">${icon("more")}</button></div>`;
+    },(el,entry)=>{
+      const row=byId.get(entry.item.id);
+      row.el=el;
+      if(row.id===ui.chapter){activeRow=el;rowCount(el,entry.item);}
+    },(el,entry)=>{
+      byId.get(entry.item.id).el=null;
+      if(activeRow===el)activeRow=null;
+    });
+    activeRow=firstBuild?chapterElement(ui.chapter):byId.get(ui.chapter)?.el;rowCount(activeRow,activeChapter());
+    if(firstBuild)activeRow?.scrollIntoView({block:'nearest'});
   }
   function tools(html,context=''){const host=Dock.ready?Dock.tools:$('#view-tools');host.innerHTML='<div class="pane-toolbar"><div class="toolbar-start">'+context+'</div><div class="toolbar-end">'+html+'</div></div>';if(host.firstChild.querySelector('select,[type=month]'))Controls.mount(host)}
   function renderPane(id=ui.view){
@@ -188,8 +201,8 @@ window.App = (()=>{
     };try{Dock.withView(id,draw)}finally{ui.view=previous}
   }
   function render(){if(!Dock.ready)return;renderPane(ui.view);navigation();chapterTree();status()}
-  function activateView(id){if(ui.view!==id){tick();writingAt=0;if(ui.view==='write')snapshot()}ui.view=id;navigation();chapterTree();status();Writer.selectionStatus();remember()}
-  function unmount(id){if(id==='calendar')StoryCalendar.clearViews();if(id==='images')Shelf.stop();if(id==='maps')Maps.destroy();if(id==='graph')Graph.destroy();if(id==='write'){UI.finishTurn();snapshot();Writer.destroy()}}
+  function activateView(id){if(ui.view!==id){Shelf.leaveLocation();tick();writingAt=0;if(ui.view==='write')snapshot()}ui.view=id;navigation();chapterTree();status();Writer.selectionStatus();remember()}
+  function unmount(id){if(id==='outline'){outlineWindow?.destroy();outlineWindow=null;}if(id==='calendar')StoryCalendar.clearViews();if(id==='images')Shelf.stop();if(id==='maps')Maps.destroy();if(id==='graph')Graph.destroy();if(id==='write'){UI.finishTurn();snapshot();Writer.destroy()}}
   function beforeViewChange(id){if(id==='write'){UI.finishTurn();snapshot();Writer.destroy()}}
   function resizeWriting(){Writer.resize()}
   // Intentional navigation gets a dissolve. Internal jumps that must resolve
@@ -214,11 +227,12 @@ window.App = (()=>{
     if(v==='write'&&id&&Writer.chapter&&Writer.chapter.id!==id)Writer.beforeSwitch();
     dismissOpening();tick();writingAt=0;if(ui.view==='write')snapshot();if(v==='write'&&id)ui.chapter=id;const mounted=Dock.mounted.includes(v);const refresh=(v==='write'&&id&&Writer.chapter!==activeChapter())||(v==='graph'&&$('#board-select')?.value!==ui.board)||(v==='maps'&&$('#map-select')?.value!==ui.map);Dock.open(v);if(mounted&&refresh)renderPane(v);
     if(v==='write'&&id){
-      if(!activeRow&&ui.collapsed.size){
+      if(treeRowsById.get(id)?.visibleIndex==null&&ui.collapsed.size){
         let parent=treeRowsById.get(id)?.parentId;
         while(parent){ui.collapsed.delete(parent);parent=treeRowsById.get(parent)?.parentId;}
         chapterTree();
       }
+      activeRow=chapterElement(id);
       activeRow?.scrollIntoView({block:'nearest'});
       if(!Preview.shown)Writer.focus();
     }
@@ -339,14 +353,24 @@ window.App = (()=>{
     Writer.resize();
   }
   function changeChapter(step){
-    const order=tree(state.chapters).filter(({item})=>treeRowsById.get(item.id)?.el);
-    const at=order.findIndex(({item})=>item.id===ui.chapter);
-    const next=order[at+step];
-    if(at===-1||!next)return;
+    const at=treeRowsById.get(ui.chapter)?.visibleIndex;
+    const next=visibleChapters[at+step];
+    if(!next)return;
     browse('write',next.item.id);
   }
   function contextHTML(c,refresh=false){const refs=references(c);return `<aside class="context-panel${refresh?' panel-updated':''}"><div class="context-panel-head"><span>关联</span>${button('添加','link-chapter','plus')}</div>${refs.map(r=>`<button class="list-option" data-ref-kind="${r.kind}" data-ref-id="${r.item.id}">${icon(kindIcon[r.kind])}<span>${esc(name(r.item))}</span></button>`).join('')}${c.summary?`<div class="outline-note">${esc(c.summary)}</div>`:''}</aside>`}
-  function renderOutline(){tools(button('分组','chapter-group','folder')+button('缩进','chapter-indent','indent')+button('提升','chapter-outdent','outdent')+button('子章','chapter-child','plus')+textButton('添加','chapter-add','plus'));$('#view-count').textContent=state.chapters.length;view().innerHTML=`<div class="content"><div class="outline-list">${!state.chapters.length?'<div class="empty">'+icon('list')+'</div>':tree(state.chapters).map(({item:c,depth})=>`<div class="outline-row ${c.id===ui.chapter?'active':''}" draggable="true" data-outline="${c.id}" data-level="${depth+1}" style="--depth:${Math.min(12,depth)}"><button type="button" class="grip" data-branch="${c.id}" title="第 ${depth+1} 层" aria-label="层级">${icon(c.group?"folder":"grip")}</button><div class="outline-info"><input class="outline-title" data-title-id="${c.id}" placeholder="标题" aria-label="标题" value="${esc(c.title)}"><textarea class="outline-summary" data-summary-id="${c.id}" rows="1" placeholder="梗概" aria-label="梗概">${esc(c.summary)}</textarea></div><span class="outline-count">${Writer.count(c)} 字</span>${button('正文','open-chapter','pen',`data-id="${c.id}"`)}${button('删除','delete-chapter','trash',`data-id="${c.id}"`)}</div>`).join('')}</div></div>`}
+  function outlineInput(id,field){
+    outlineWindow?.reveal(id);
+    return document.querySelector('[data-'+(field==='summary'?'summary':'title')+'-id="'+CSS.escape(id)+'"]');
+  }
+  function renderOutline(){tools(button('分组','chapter-group','folder')+button('缩进','chapter-indent','indent')+button('提升','chapter-outdent','outdent')+button('子章','chapter-child','plus')+textButton('添加','chapter-add','plus'));$('#view-count').textContent=state.chapters.length;
+    outlineWindow?.destroy();outlineWindow=null;
+    const pane=view();
+    pane.innerHTML='<div class="content"><div class="outline-list"></div></div>';
+    const list=pane.querySelector('.outline-list');
+    if(!state.chapters.length){list.innerHTML='<div class="empty">'+icon('list')+'</div>';return;}
+    outlineWindow=chapterList(list,pane,tree(state.chapters),({item:c,depth})=>`<div class="outline-row ${c.id===ui.chapter?'active':''}" draggable="true" data-outline="${c.id}" data-level="${depth+1}" style="--depth:${Math.min(12,depth)}"><button type="button" class="grip" data-branch="${c.id}" title="第 ${depth+1} 层" aria-label="层级">${icon(c.group?"folder":"grip")}</button><div class="outline-info"><input class="outline-title" data-title-id="${c.id}" placeholder="标题" aria-label="标题" value="${esc(c.title)}"><textarea class="outline-summary" data-summary-id="${c.id}" rows="1" placeholder="梗概" aria-label="梗概">${esc(c.summary)}</textarea></div><span class="outline-count">${Writer.count(c)} 字</span>${button('正文','open-chapter','pen',`data-id="${c.id}"`)}${button('删除','delete-chapter','trash',`data-id="${c.id}"`)}</div>`);
+  }
   function renderPeople(query=''){tools(textButton('添加','person-add','plus'),'<label class="search-field toolbar-search">'+icon('search')+'<input id="person-search" placeholder="搜索" aria-label="搜索" value="'+esc(query)+'"></label>');$('#view-count').textContent=state.people.length;view().innerHTML='<div class="content"><div class="cards" id="person-cards">'+peopleCards(query)+'</div></div>';$('#person-search').oninput=e=>$('#person-cards').innerHTML=peopleCards(e.target.value)}
   function peopleCards(query){const people=state.people.filter(p=>(name(p)+' '+p.body+' '+(p.fields||[]).map(f=>f.key+f.value).join(' ')).toLowerCase().includes(query.toLowerCase()));return people.map(p=>'<article class="person-card" data-person="'+p.id+'" tabindex="0"><div class="avatar">'+(p.image?'<img src="'+esc(p.image)+'" alt="">':icon('person'))+'</div><h3>'+esc(name(p))+'</h3><p>'+esc(p.body||p.fields?.[0]?.value||'')+'</p></article>').join('')||'<div class="empty">'+icon(query?'search':'person')+'</div>'}
   const filterScroll=new Map();
@@ -556,11 +580,19 @@ window.App = (()=>{
       StoryCalendar.bindEditor(obj,dirty,!!series,!!draft);
       if(draft)protectStoryDraft(obj,series);
     }
-    const redrawFields=()=>{$('#custom-fields').innerHTML=(obj.fields||[]).map((f,i)=>`<div class="custom-field"><input data-field-key="${i}" placeholder="字段" aria-label="字段" value="${esc(f.key)}"><textarea data-field-value="${i}" placeholder="文字" aria-label="文字">${esc(f.value)}</textarea><button class="icon-button" data-field-remove="${i}" aria-label="删除">${icon('close')}</button></div>`).join('')};redrawFields();
+    const redrawFields=()=>syncFields(obj);redrawFields();
     $('#item-title').oninput=e=>{obj[kind==='people'?'name':'title']=e.target.value;dirty();};
     $('#item-body').oninput=e=>{obj.body=e.target.value;dirty();};
     if(kind==='people')$('#avatar-upload').onclick=async()=>{try{const f=await N.file('image/png,image/jpeg,image/webp,image/svg+xml');if(!f)return;obj.image=await N.imageData(f);changed(kind);$('#avatar-upload').innerHTML=`<img src="${esc(obj.image)}" alt="">`}catch(e){toast(e.message)}};
-    $('.modal').addEventListener('input',e=>{if(e.target.dataset.fieldKey!==undefined){obj.fields[+e.target.dataset.fieldKey].key=e.target.value;dirty()}if(e.target.dataset.fieldValue!==undefined){obj.fields[+e.target.dataset.fieldValue].value=e.target.value;dirty()}});
+    $('.modal').addEventListener('input',e=>{
+      const input=e.target;
+      const index=input.dataset.fieldKey??input.dataset.fieldValue;
+      if(index==null)return;
+      const field=obj.fields?.[Number(index)];
+      if(!field||field!==input.closest('.custom-field')?.field){redrawFields();return;}
+      field[input.dataset.fieldKey!=null?'key':'value']=input.value;
+      dirty();
+    });
     $('.modal').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;if(t.dataset.fieldRemove!==undefined){const index=+t.dataset.fieldRemove;obj.fields.splice(index,1);dirty();UI.resizeHeight($('.modal-body'),redrawFields);($('#custom-fields [data-field-key="'+Math.min(index,obj.fields.length-1)+'"]')||$('[data-action="field-add"]'))?.focus()}if(t.dataset.action==='field-add'){(obj.fields??=[]).push({id:uid(),key:'',value:''});dirty();UI.resizeHeight($('.modal-body'),redrawFields);$('#custom-fields .custom-field:last-child input').focus()}if(t.dataset.action==='item-delete'){
         modalCleanup=null;closeModal();
         if(story)StoryCalendar.removeRecord(id,occurrence);else remove(kind,id);
@@ -589,23 +621,40 @@ window.App = (()=>{
     modal('关联','<input class="modal-search" id="link-search" placeholder="搜索" aria-label="搜索"><div id="link-results"></div>',
       textButton('完成','links-done','check'));
     const input=$('#link-search'),results=$('#link-results');
-    const all=['chapters','people','queue','story','boards','maps'].flatMap(kind=>
+    const sourceKinds=['chapters','people','queue','story','boards','maps'];
+    const owner=draft?null:sourceKinds.find(k=>state[k].includes(obj));
+    const catalogue=()=>sourceKinds.flatMap(kind=>
       state[kind].filter(item=>item.id!==obj.id&&!(kind==='story'&&StoryCalendar.isCalendar(item))).map(item=>({kind,item})));
-    let page=0,filtered=all;
+    let page=0,all=catalogue(),filtered=all,previous;
     const draw=()=>{
+      page=Math.max(0,Math.min(page,Math.ceil(filtered.length/60)-1));
       const from=page*60;
-      results.innerHTML=filtered.slice(from,from+60).map(({kind,item})=>
-        '<button class="list-option" data-pick-kind="'+kind+'" data-pick-id="'+esc(item.id)+'">'+icon(kindIcon[kind])+
-        '<span>'+esc(name(item))+'</span>'+(obj.links?.some(l=>l.id===item.id&&l.kind===kind)?icon('check','check-mark'):'')+'</button>'
-      ).join('')+(filtered.length>60?'<div class="story-pages"><button data-part="-1" aria-label="上一页"'+(page?'':' disabled')+'>'+icon('left')+
+      const html=filtered.slice(from,from+60).map(({kind,item})=>{
+        const selected=!!obj.links?.some(l=>l.id===item.id&&l.kind===kind);
+        return '<button class="list-option" aria-pressed="'+selected+'" data-pick-kind="'+kind+'" data-pick-id="'+esc(item.id)+'">'+icon(kindIcon[kind])+
+          '<span>'+esc(name(item))+'</span>'+(selected?icon('check','check-mark'):'')+'</button>';
+      }).join('')+(filtered.length>60?'<div class="story-pages"><button data-part="-1" aria-label="上一页"'+(page?'':' disabled')+'>'+icon('left')+
         '</button><span>'+(page+1)+' / '+Math.ceil(filtered.length/60)+'</span><button data-part="1" aria-label="下一页"'+
         (from+60>=filtered.length?' disabled':'')+'>'+icon('chevron')+'</button></div>':'');
+      if(html===previous)return;
+      const focused=results.contains(document.activeElement)&&document.activeElement.dataset.pickId;
+      results.innerHTML=previous=html;
+      if(focused)results.querySelector('[data-pick-id="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
     };
-    input.oninput=()=>{
-      page=0;
+    function filter(){
       const term=input.value.toLowerCase();
       filtered=term?all.filter(({item})=>name(item).toLowerCase().includes(term)):all;
       draw();
+    }
+    input.oninput=()=>{page=0;filter();};
+    results.refreshLinks=kinds=>{
+      if(!sourceKinds.some(kind=>kinds.has(kind))&&!kinds.has('pins'))return;
+      if(!draft){
+        const current=owner?state[owner].find(r=>r.id===obj.id):state.maps.flatMap(m=>m.pins).find(r=>r.id===obj.id);
+        if(!current){closeModal();toast('条目已移除');return;}
+        obj=current;
+      }
+      all=catalogue();filter();
     };
     draw();
     if(draft)modalCleanup=()=>queueMicrotask(()=>{if(!releaseDialog)back?.();});
@@ -616,8 +665,9 @@ window.App = (()=>{
       }else if(t.dataset.pickId){
         obj.links||=[];
         const i=obj.links.findIndex(l=>l.id===t.dataset.pickId&&l.kind===t.dataset.pickKind);
-        if(i>=0)obj.links.splice(i,1);
-        else obj.links.push({kind:t.dataset.pickKind,id:t.dataset.pickId});
+        if(t.getAttribute('aria-pressed')==='true'){
+          if(i>=0)obj.links.splice(i,1);
+        }else if(i<0)obj.links.push({kind:t.dataset.pickKind,id:t.dataset.pickId});
         if(!draft)changed();
         draw();
       }else if(t.dataset.action==='links-done'){
@@ -626,8 +676,10 @@ window.App = (()=>{
     });
   }
   function remove(kind,id){const branch=kind==='chapters'?descendants(state.chapters,id):null;const items=state[kind].filter(x=>branch?branch.has(x.id):x.id===id);if(!items.length)return;if(kind==='chapters')snapshot(state.chapters.find(c=>c.id===id),true);state.trash.push({id:uid(),kind,items:structuredClone(items),at:Date.now()});const ids=new Set(items.map(x=>x.id));state[kind]=state[kind].filter(x=>!ids.has(x.id));if(kind==='chapters'&&ids.has(ui.chapter))ui.chapter=state.chapters[0]?.id;changed();if(kind==='chapters'&&Dock.mounted.includes('write')&&ui.view!=='write')renderPane('write');render();toast('已移除')}
-  function showTrash(){modal('回收',state.trash.slice().reverse().map(t=>`<div class="list-option"><span>${esc(name(t.items[0]))}</span><small>${new Date(t.at).toLocaleDateString()}</small>${button('恢复','trash-restore','restore',`data-id="${t.id}"`)}</div>`).join('')||`<div class="empty">${icon('trash')}</div>`);$('.modal').addEventListener('click',e=>{const b=e.target.closest('[data-action="trash-restore"]');if(!b)return;const i=state.trash.findIndex(x=>x.id===b.dataset.id),t=state.trash[i];if(!t)return;const ids=new Set(state[t.kind].map(x=>x.id));const restored=t.items.filter(x=>!ids.has(x.id));if(t.kind==='chapters'){const valid=new Set([...ids,...restored.map(x=>x.id)]);restored.forEach(c=>{if(c.parentId&&!valid.has(c.parentId))c.parentId=null})}state[t.kind].push(...restored);state.trash.splice(i,1);changed();render();showTrash()})}
-  function showHistory(){snapshot(activeChapter(),true);const c=activeChapter();const rows=state.versions.filter(v=>v.chapterId===c?.id).reverse();modal('历史',rows.map(v=>`<button class="list-option" data-version="${v.id}">${icon('history')}<span>${new Date(v.at).toLocaleString()}</span><small>${count(v.text)} 字</small></button>`).join('')||`<div class="empty">${icon('history')}</div>`);$('.modal').addEventListener('click',e=>{const b=e.target.closest('[data-version]');if(!b)return;const v=state.versions.find(x=>x.id===b.dataset.version);modal('历史',`<div>${esc(v.title)}</div><div class="version-text">${esc(v.text)}</div>`,textButton('返回','history')+textButton('恢复','version-restore','restore'));$('[data-action="version-restore"]').onclick=()=>{const c=state.chapters.find(x=>x.id===v.chapterId);if(!c)return;snapshot(c,true);c.text=v.text;c.title=v.title;changed('chapters');closeModal();go('write',c.id);renderPane('write');chapterTree();toast('已恢复')}})}
+  function showTrash(){modal('回收',state.trash.slice().reverse().map(t=>`<div class="list-option"><span>${esc(name(t.items[0]))}${t.conflict?' · 冲突副本':''}</span><small>${new Date(t.at).toLocaleDateString()}</small>${button('恢复','trash-restore','restore',`data-id="${t.id}"`)}</div>`).join('')||`<div class="empty">${icon('trash')}</div>`);$('.modal').addEventListener('click',e=>{const b=e.target.closest('[data-action="trash-restore"]');if(!b)return;const i=state.trash.findIndex(x=>x.id===b.dataset.id),t=state.trash[i];if(!t)return;const copy=Collaboration.restoreItems(state,t,uid);state.trash.splice(i,1);changed();render();showTrash();toast(copy?'已恢复为副本':'已恢复')})}
+  function showHistory(){snapshot(activeChapter(),true);const c=activeChapter();const rows=state.versions.filter(v=>v.chapterId===c?.id).reverse();modal('历史',rows.map(v=>`<button class="list-option" data-version="${v.id}">${icon('history')}<span>${new Date(v.at).toLocaleString()}</span><small>${count(v.text)} 字</small></button>`).join('')||`<div class="empty">${icon('history')}</div>`);$('.modal').addEventListener('click',e=>{const b=e.target.closest('[data-version]');if(!b)return;const v=state.versions.find(x=>x.id===b.dataset.version);if(!v){toast('记录已更新');showHistory();return;}modal('历史',`<div>${esc(v.title)}</div><div class="version-text">${esc(v.text)}</div>`,textButton('返回','history')+textButton('恢复','version-restore','restore'));modalCleanup=Shelf.historyPictures($('.version-text'),v.text);$('[data-action="version-restore"]').onclick=()=>{const c=state.chapters.find(x=>x.id===v.chapterId);if(!c)return;const saved=Settings.restoreVersion(state,c,v);
+      if(saved===null){toast('当前稿超出历史容量，请先调高上限');return;}
+      if(saved)changed('versions');changed('chapters');closeModal();go('write',c.id);renderPane('write');chapterTree();toast('已恢复')}})}
   async function exportFile(content,filename,type){if(window.desktop){const ok=await desktop.export({content,filename,type});if(ok)toast('已导出');return ok}N.download(content,filename,type==='json'?'application/json':'text/plain');return true}
   const filename=()=> (state.title||'未命名').replace(/[<>:"/\\|?*]/g,'_');
   function backup(){settings('backup');}
@@ -638,6 +690,7 @@ window.App = (()=>{
     try{
       const {book,omitted}=await Settings.readBackup(f);
       const incoming=Store.validate(book);
+      if(incoming.chapters.some(c=>typeof c.text!=='string'))throw Error('正文无效');
       const notice=omitted.length?'<p class="backup-omitted">'+'未包含'+' · '+esc(Settings.omitted(omitted,incoming))+'</p>':'';
       modal('导入','<div>'+esc(incoming.title||'未命名')+'</div><p class="outline-summary">'+incoming.chapters.length+' 章 · '+incoming.people.length+' 人物</p>'+notice+
         '<p class="backup-import-warning">导入将替换当前作品</p>',textButton('取消','modal-close')+textButton('导入','confirm-import','download'));
@@ -662,7 +715,7 @@ window.App = (()=>{
       };
     }catch(e){toast(e.message)}
   }
-  async function importText(){const f=await N.file('.txt,.md');if(!f)return;const text=await f.text();state.chapters.push({id:uid(),title:f.name.replace(/\.(txt|md)$/i,''),text,summary:'',parentId:null,links:[]});ui.chapter=state.chapters.at(-1).id;changed('chapters');closeModal();go('write',ui.chapter)}
+  async function importText(){const f=await N.file('.txt,.md');if(!f)return;const text=(await f.text()).replace(/\r\n?/g,'\n');state.chapters.push({id:uid(),title:f.name.replace(/\.(txt|md)$/i,''),text,summary:'',parentId:null,links:[]});ui.chapter=state.chapters.at(-1).id;changed('chapters');closeModal();go('write',ui.chapter)}
   function settings(section){
     Settings.open(typeof section==='string'?section:'general',fillFonts);
   }
@@ -706,7 +759,8 @@ window.App = (()=>{
         while(index<records.length&&list.children.length+fragment.childElementCount<100){
           const {kind,item}=records[index++];
           if(kind==='story'&&StoryCalendar.isCalendar(item))continue;
-          const text=item.text||item.body||'';
+          const raw=item.text||item.body||'';
+          const text=kind==='chapters'&&raw.includes('\r')?raw.replace(/\r\n?/g,'\n'):raw;
           const offset=searchText(text);
           const hit=offset>=0||searchText(name(item))>=0||searchText(item.summary)>=0||
             item.fields?.some(f=>searchText(f.key)>=0||searchText(f.value)>=0)||
@@ -811,7 +865,20 @@ window.App = (()=>{
     }
     if(d.queueFilter)filterQueue(d.queueFilter);if(d.calendar){ui.calendar=d.calendar;renderCalendar();remember()}if(d.metric){ui.metric=d.metric;renderCalendar()}if(d.day){ui.date=d.day;$('#heat-tip').hidden=true;renderCalendar()}if(d.refId){if(!closeModal())return;if(d.refKind==='chapters')browse('write',d.refId);else jump(d.refKind,d.refId)}
   });
-    document.addEventListener('input',e=>{const d=e.target.dataset;if(d.titleId){Presence.note('chapters',d.titleId,'title');state.chapters.find(c=>c.id===d.titleId).title=e.target.value;changed('chapters');chapterTree();if(d.titleId===ui.chapter&&$('#chapter-title'))$('#chapter-title').value=e.target.value}if(d.summaryId){Presence.note('chapters',d.summaryId,'summary');state.chapters.find(c=>c.id===d.summaryId).summary=e.target.value;changed('chapters')}});
+    document.addEventListener('input',e=>{
+      const {summaryId,titleId}=e.target.dataset;
+      const id=summaryId||titleId;
+      if(!id)return;
+      const row=state.chapters.find(c=>c.id===id);
+      if(!row){refreshPane('outline');return;}
+      const field=summaryId?'summary':'title';
+      Presence.note('chapters',id,field);
+      row[field]=e.target.value;changed('chapters');
+      if(titleId){
+        chapterTree();
+        if(id===ui.chapter&&$('#chapter-title'))$('#chapter-title').value=row.title;
+      }
+    });
     document.addEventListener('focusin',e=>{const row=e.target.closest('[data-outline]');if(row){if(ui.chapter!==row.dataset.outline){snapshot();ui.chapter=row.dataset.outline;if(Dock.mounted.includes('write'))renderPane('write')}document.querySelectorAll('.outline-row').forEach(x=>x.classList.toggle('active',x===row));chapterTree()}});
     let fontWheelDelta=0,fontWheelAt=0;
     document.addEventListener('wheel',e=>{
@@ -921,6 +988,17 @@ window.App = (()=>{
     const pane=$('[data-pane="'+id+'"]');
     if(!pane)return;
     const focus=document.activeElement;
+    if(id==='outline'&&pane.contains(focus)&&focus.matches('[data-summary-id],[data-title-id]')){
+      // Keep the focused field synchronized, including its selection. Otherwise
+      // the next input event replaces a collaborator's entire current text.
+      const rows=new Map(state.chapters.map(c=>[c.id,c]));
+      for(const el of pane.querySelectorAll('[data-outline]')){
+        const c=rows.get(el.dataset.outline);
+        if(!c){el.remove();continue;}
+        syncInput(el.querySelector('.outline-title'),c.title||'');
+        syncInput(el.querySelector('.outline-summary'),c.summary||'');
+      }
+    }
     if(pane.contains(focus)&&focus.matches('textarea,input,select,[contenteditable=true]')){
       if(!heldPanes.has(focus)){
         heldPanes.add(focus);
@@ -940,18 +1018,49 @@ window.App = (()=>{
   function refreshChapterContext(){
     if(ui.context&&activeChapter()&&$('.context-panel'))$('.context-panel').outerHTML=contextHTML(activeChapter(),true);
   }
+  function syncFields(record){
+    const host=$('#custom-fields');
+    if(!host)return;
+    const existing=new Map(Array.from(host.children,(row,i)=>[row.field?.id||i,row]));
+    const keep=new Set();
+    for(const [i,field] of (record.fields||[]).entries()){
+      const key=field.id||i;
+      let row=existing.get(key);existing.delete(key);
+      if(!row){
+        row=document.createElement('div');row.className='custom-field';
+        row.innerHTML='<input placeholder="字段" aria-label="字段"><textarea placeholder="文字" aria-label="文字"></textarea>'+
+          '<button class="icon-button" aria-label="删除">'+icon('close')+'</button>';
+      }
+      row.field=field;
+      const [input,area,remove]=row.children;
+      input.dataset.fieldKey=area.dataset.fieldValue=remove.dataset.fieldRemove=i;
+      keep.add(row);
+      syncInput(input,field.key);syncInput(area,field.value);
+    }
+    for(const node of existing.values())node.remove();
+    let i=0;
+    for(const row of keep){
+      if(host.children[i]!==row)host.insertBefore(row,host.children[i]||null);
+      i++;
+    }
+  }
   function updateRecordDialog(kinds){
+    $('#link-results')?.refreshLinks?.(kinds);
     const modal=$('.modal[data-record-id]');if(!modal)return;
-    const {recordId:id,recordKind:kind}=modal.dataset;if(!kinds.has(kind))return;
+    const {recordId:id,recordKind:kind}=modal.dataset;
     const record=state[kind].find(item=>item.id===id);
     if(!record){closeModal();toast('条目已移除');return;}
+    const links=$('#item-links');
+    if(links&&(kinds.has(kind)||record.links?.some(link=>kinds.has(link.kind))))links.innerHTML=chips(record);
+    if(!kinds.has(kind))return;
+    const avatar=$('#avatar-upload');
+    if(avatar&&(avatar.querySelector('img')?.getAttribute('src')||'')!==(record.image||'')){
+      avatar.innerHTML=record.image?'<img src="'+esc(record.image)+'" alt="">':icon('person');
+    }
     syncInput($('#item-title'),record.title??record.name??'');
     syncInput($('#item-body'),record.body||'');
     if(kind==='story')StoryCalendar.refreshEditor(record);
-    for(const [i,field] of (record.fields||[]).entries()){
-      syncInput($('[data-field-key="'+i+'"]'),field.key);
-      syncInput($('[data-field-value="'+i+'"]'),field.value);
-    }
+    syncFields(record);
   }
   function applyShared(next,kinds,updates){
     if(kinds.has('story'))StoryCalendar.invalidate();
@@ -969,7 +1078,9 @@ window.App = (()=>{
         for(const [key,value] of Object.entries(row)){
           if(item[key]===value)continue;
           if(key==='text'&&kind==='chapters'&&Writer.chapter===item){
-            if(updates?.length)Writer.receive(item,null,updates);
+              if(item.text.includes('\r')||value.includes('\r'))
+                Writer.receive(item,[Writer.textEdit(Writer.view.state.doc.toString(),value.replace(/\r\n?/g,'\n'))]);
+              else if(updates?.length)Writer.receive(item,null,updates);
             else Writer.receive(item,[Writer.textEdit(item.text,value)]);
           }else item[key]=value;
         }
@@ -995,7 +1106,7 @@ window.App = (()=>{
     status();
     for(const kind of kinds)changed(kind);
   }
-  return {init,detailModal,snapshot,applyPrefs,get revision(){return dirty;},refreshChapterContext,refreshPane,chapterTree,addChapter,importBackup,applyShared,syncInput,refreshMatches,get busy(){return composing.has(document.activeElement)||Writer.composing||Graph.busy||!!ui.drag;},get state(){return state},ui,changed,flush,status,render,renderPane,activateView,unmount,beforeViewChange,resizeWriting,tools,view,toast,modal,closeModal,linkPicker,chips,references,remove,go,browse,jump,exportFile,remember,actions};
+  return {init,chapterElement,outlineInput,detailModal,snapshot,applyPrefs,get revision(){return dirty;},refreshChapterContext,refreshPane,chapterTree,addChapter,importBackup,applyShared,syncInput,refreshMatches,get busy(){return composing.has(document.activeElement)||Writer.composing||Graph.busy||!!ui.drag;},get state(){return state},ui,changed,flush,status,render,renderPane,activateView,unmount,beforeViewChange,resizeWriting,tools,view,toast,modal,closeModal,linkPicker,chips,references,remove,go,browse,jump,exportFile,remember,actions};
 })();
 window.addEventListener('DOMContentLoaded',async()=>{
   try{if(!await UserSettings.restore())return;}catch{}

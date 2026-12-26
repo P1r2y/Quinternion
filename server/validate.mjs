@@ -90,6 +90,14 @@ export function validate(s, previous, validateTerrain) {
   for (const v of Object.values(s.stats))
     if (!v || !['added', 'removed', 'seconds'].every((k) => Number.isFinite(v[k]) && v[k] >= 0))
       throw Error('统计无效');
+  // These collections are also keyed by id in both client databases.
+  for(const items of [s.trash,s.versions]){
+    const seen=new Set();
+    for(const item of items){
+      if(!validId(item?.id)||seen.has(item.id))throw Error('编号无效');
+      seen.add(item.id);
+    }
+  }
   for (const t of s.trash) {
     if (previous?.['trash/' + t.id] === t) continue;
     if (!validId(t.id) || !kinds.includes(t.kind) || !Array.isArray(t.items)) throw Error('回收无效');

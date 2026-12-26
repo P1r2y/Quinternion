@@ -7,13 +7,16 @@ import { version, stage, checkUpdate, stageUpdate } from './updates.mjs';
 const digest = value=>createHash('sha256').update(value).digest();
 const files = new Map([
   ['/admin/Heading.woff2',['Heading.woff2','font/woff2']],['/admin/Interface.woff2',['Interface.woff2','font/woff2']],
+  ['/admin/Console.woff2',['Console.woff2','font/woff2']],['/admin/ConsoleHand.woff2',['ConsoleHand.woff2','font/woff2']],
+  ['/admin/ChillRound-OFL.txt',['ChillRound-OFL.txt','text/plain']],['/admin/Xiaolai-OFL.txt',['Xiaolai-OFL.txt','text/plain']],
   ['/admin',['admin.html','text/html']],['/admin/',['admin.html','text/html']],
   ['/admin/app.js',['admin.js','text/javascript']],['/admin/app.css',['admin.css','text/css']]
 ]);
-// Updated workers run under data/updates/<version>. The fonts stay in the
-// original deployment directory, so a code-only upgrade never duplicates them.
+// Code-only updates run under data/updates/<version>. The release builder
+// embeds the UI fallback so deployments with an older type/ folder also work.
+const embedded=new Map();
 function assetFor(file) {
-  if (!file.endsWith('.woff2')) return new URL(file, import.meta.url);
+  if (!file.endsWith('.woff2')&&!file.endsWith('-OFL.txt')) return new URL(file, import.meta.url);
   return [
     new URL('type/'+file,import.meta.url),
     new URL('../assets/type/'+file,import.meta.url),
@@ -38,6 +41,11 @@ export function adminHandler({token,provider}) {
     if(!enabled)return send({error:'disabled'},404);
     if(req.method==='GET'&&files.has(req.url)){
       const [file,mime]=files.get(req.url);
+      if(embedded.has(file)){
+        res.setHeader('Content-Type',mime);
+        res.end(embedded.get(file));
+        return;
+      }
       const asset=assetFor(file);
       if (!asset) return send({error:'missing'},404);
       res.setHeader('Content-Type',mime.startsWith('text/')?mime+'; charset=utf-8':mime);
@@ -51,17 +59,23 @@ export function adminHandler({token,provider}) {
     if(req.headers['sec-fetch-site']==='cross-site'||!timingSafeEqual(access,digest(req.headers.authorization||'')))
       return send({error:'auth'},401);
     if(!req.headers['content-type']?.startsWith('application/json'))return send({error:'format'},400);
-    let raw='';
-    for await(const chunk of req){raw+=chunk;if(raw.length>1024)return send({error:'size'},413);}
+    const parts=[];
+    let size=0;
+    for await(const chunk of req){size+=chunk.length;if(size>4096)return send({error:'size'},413);parts.push(chunk);}
     let args;
-    try{args=JSON.parse(raw);}catch{return send({error:'format'},400);}
+    try{args=JSON.parse(Buffer.concat(parts).toString('utf8'));}catch{return send({error:'format'},400);}
+    if(!args||typeof args!=='object'||Array.isArray(args))return send({error:'format'},400);
     const action=args?.action;
     if(busy&&action!=='status')return send({error:'busy'},409);
     if(!['check','install'].includes(action)){
       try{
         const result=await provider.request(args);
         return send({...result,version,stage,managed:!!process.send,busy});
-      }catch(e){return send({error:e.message==='exists'?'exists':action==='backup'?'backup':'team'},409);}
+      }catch(e){
+        if(e.message==='limits')return send({error:'limits'},422);
+        if(e.message==='conflict')return send({error:'conflict'},409);
+        return send({error:e.message==='exists'?'exists':action==='backup'?'backup':'team'},409);
+      }
     }
     if(action==='check'){
       try{return send(await checkUpdate());}catch{return send({error:'check'},502);}

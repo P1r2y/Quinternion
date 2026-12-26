@@ -32,7 +32,7 @@ export function navigate(nav){
   if(id&&kind!=='chapters'){App.jump(kind,id);return;}
   if(view==='outline'&&id){
     App.go('outline');
-    const item=[...document.querySelectorAll('[data-outline]')].find(n=>n.dataset.outline===id);
+    const item=App.outlineInput(id,'title')?.closest('[data-outline]');
     item?.scrollIntoView({block:'nearest'});
     return;
   }

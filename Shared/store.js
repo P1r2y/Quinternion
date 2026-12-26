@@ -9,7 +9,50 @@ window.Store = (()=>{
     return [JSON.stringify(item)];
   }
   const same=(a,b)=>a&&a.length===b.length&&a.every((value,i)=>value===b[i]);
-  function seed(state){cached.clear();metaCache.clear();if(!state)return;for(const kind of kinds){const records=new Map();state[kind].forEach((item,position)=>records.set(item.id,{position,signature:signature(kind,item)}));cached.set(kind,records);}for(const [key,value] of Object.entries(state))if(!kinds.includes(key))metaCache.set(key,(key==='team'||key==='cloud')?value:JSON.stringify(value));}
+  function seed(state,chapterPositions){
+    cached.clear();metaCache.clear();if(!state)return;
+    for(const kind of kinds){
+      const records=new Map();
+      state[kind].forEach((item,position)=>records.set(item.id,{
+        position,rank:kind==='chapters'?chapterPositions?.[position]??position:position,
+        signature:signature(kind,item)
+      }));
+      cached.set(kind,records);
+    }
+    for(const [key,value] of Object.entries(state))if(!kinds.includes(key))
+      metaCache.set(key,(key==='team'||key==='cloud')?value:JSON.stringify(value));
+  }
+  // Logical indexes still address the chapter array. The existing integer
+  // position on disk only has to sort correctly, so leave gaps for moves.
+  // A nondecreasing subsequence of rank-index leaves at least one slot per
+  // intervening row. Dense legacy books and exhausted gaps need no migration.
+  function chapterRanks(rows,old){
+    const n=rows.length,step=1048576;
+    const ranks=new Array(n),prev=new Int32Array(n),ends=[];
+    for(let i=0;i<n;i++){
+      const rank=old.get(rows[i].id)?.rank;
+      if(!Number.isSafeInteger(rank)||Math.abs(rank)>Number.MAX_SAFE_INTEGER-n*step)continue;
+      let lo=0,hi=ends.length;
+      while(lo<hi){
+        const mid=(lo+hi)>>>1,at=ends[mid];
+        if(ranks[at]-at<=rank-i)lo=mid+1;else hi=mid;
+      }
+      prev[i]=lo?ends[lo-1]:-1;
+      ranks[i]=rank;ends[lo]=i;
+    }
+    let right=n;
+    for(let left=ends.at(-1)??-1;;left=prev[left]){
+      const gap=right-left;
+      if(gap>1){
+        const stride=left<0||right===n?step:Math.min(step,Math.floor((ranks[right]-ranks[left])/gap));
+        const start=left>=0?ranks[left]:right===n?-step:ranks[right]-gap*step;
+        for(let i=left+1;i<right;i++)ranks[i]=start+(i-left)*stride;
+      }
+      if(left<0)break;
+      right=left;
+    }
+    return ranks;
+  }
   async function saveNative(state,scopes){
     const all=!scopes||scopes.has('all'),patch={revision,meta:{},upserts:[],deletes:[]},next=new Map(),metaNext=new Map();
     for(const [key,value] of Object.entries(state)){
@@ -44,10 +87,12 @@ window.Store = (()=>{
       const eventOnly=kind==='story'&&storyIds.size>0;
       if(!all&&!textOnly&&!eventOnly&&!scopes.has(kind)&&!(kind==='maps'&&scopes.has('pins')))continue;
       const old=cached.get(kind)||new Map(),records=new Map();
+      let ranks;
       const visit=(item,position)=>{
         const sig=signature(kind,item),previous=old.get(item.id);
-        records.set(item.id,{position,signature:sig});
-        if(previous?.position===position && same(previous.signature,sig))return;
+        const rank=ranks?ranks[position]:kind==='chapters'?previous?.rank??position:position;
+        records.set(item.id,{position,rank,signature:sig});
+        if(previous?.rank===rank && same(previous.signature,sig))return;
         const longText=kind==='chapters'||kind==='versions';
         const value=JSON.parse(sig[longText||kind==='maps'?1:0]);
         if(kind==='maps')value.src=sig[0];
@@ -59,7 +104,7 @@ window.Store = (()=>{
             delete value.text;
           }
         }
-        patch.upserts.push({kind,id:item.id,position,value});
+        patch.upserts.push({kind,id:item.id,position:rank,value});
       };
       const appended=eventOnly && state.story.length===old.size+1 && storyIds.has(state.story.at(-1).id) && !old.has(state.story.at(-1).id);
       if(eventOnly&&(appended||old.size===state.story.length)&&[...storyIds].every(id=>state.story[old.get(id)?.position??old.size]?.id===id)){
@@ -72,6 +117,8 @@ window.Store = (()=>{
         one=records;
         continue;
       }
+      if(kind==='chapters'&&(state.chapters.length!==old.size||state.chapters.some((c,i)=>old.get(c.id)?.position!==i)))
+        ranks=chapterRanks(state.chapters,old);
       state[kind].forEach(visit);
       for(const id of old.keys())if(!records.has(id))patch.deletes.push({kind,id});next.set(kind,records);
     }
@@ -97,7 +144,7 @@ window.Store = (()=>{
   const get=key=>new Promise((resolve,reject)=>{const req=db.transaction('data').objectStore('data').get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});
   const put=(key,value)=>new Promise((resolve,reject)=>{const tx=db.transaction('data','readwrite');tx.objectStore('data').put(value,key);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)});
   const load=async()=>{
-    if(window.desktop?.rust||window.desktop?.incremental){const obj=await desktop.load();server=true;revision=obj.revision||0;if(obj.state){validate(obj.state);seed(obj.state);return obj.state}seed(null);return fresh();}
+    if(window.desktop?.rust||window.desktop?.incremental){const obj=await desktop.load();server=true;revision=obj.revision||0;if(obj.state){validate(obj.state);seed(obj.state,obj.chapterPositions);return obj.state}seed(null);return fresh();}
     try{db=await open()}catch(e){console.warn('IndexedDB',e)}
     if(window.desktop){const obj=await desktop.load();server=true;revision=obj.revision||0;if(obj.state){validate(obj.state);if(db)await put('work',obj.state);return obj.state}return fresh()}
     const data=db&&await get('work');if(!db)throw Error('本地存储不可用');return data?validate(data):fresh();

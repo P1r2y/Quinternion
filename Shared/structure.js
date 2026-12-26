@@ -1,6 +1,6 @@
 const rowSelector = '[data-chapter],[data-outline]';
 const chapterId = el => el?.dataset.chapter || el?.dataset.outline;
-const rowFor = id => [...document.querySelectorAll('#chapter-tree [data-chapter]')].find(el=>chapterId(el)===id);
+const rowFor = id => App.chapterElement(id);
 const list = () => App.state.chapters;
 const get = id => list().find(c=>c.id===id);
 const siblings = c => list().filter(x=>(x.parentId||null)===(c.parentId||null));
@@ -130,7 +130,7 @@ function init() {
     const id=chapterId(row), input=e.target.matches('input,textarea');
     const start=e.target.selectionStart,end=e.target.selectionEnd,cls=e.target.className;
     change(id,op);
-    const el=input?document.querySelector('[data-outline="'+id+'"] .'+cls.split(' ')[0]):rowFor(id);
+    const el=input?App.outlineInput(id,cls.includes('outline-title')?'title':'summary'):rowFor(id);
     el?.focus({preventScroll:true});if(input)el?.setSelectionRange(start,end);
   });
   document.addEventListener('dragover',e=>{

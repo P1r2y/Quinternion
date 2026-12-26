@@ -7,7 +7,8 @@ async function perform({action,options,file,windows}){
     const kept=selectHistory(state.versions,options['history.perChapter'],options['history.maxMB']);
     return {total:state.versions.length,kept:kept.length,history:historyBytes(kept),size:historyBytes(state.versions)};
   }
-  const {blob,...data}=await encodeBackup(state,options,action==='estimate');
+  const {blob,...data}=await encodeBackup(state,options,action==='estimate'?'preview':false);
+  if(action==='estimate')return {...data,blob};
   if(blob)data.content=new FileReaderSync().readAsDataURL(blob).split(',')[1];
   else if(windows&&action==='export'&&data.size>=256*1024&&typeof CompressionStream!=='undefined'){
     const stream=new Blob([data.content]).stream().pipeThrough(new CompressionStream('gzip'));

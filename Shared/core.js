@@ -50,8 +50,10 @@ window.N = (() => {
   const icon=(name,cls='')=>`<svg class="icon ${cls}" data-icon="${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.file}"/></svg>`;
   const uid=()=>globalThis.crypto?.randomUUID?.()||'n'+Date.now().toString(36)+Math.random().toString(36).slice(2);
   const dayKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const prose=value=>value.includes('quinternion-image:')?
+    value.replace(/!\[[^\]\r\n]{0,240}\]\(quinternion-image:[a-f0-9]{64}\)/g,''):value;
   function count(value){
-    const text=String(value||'');
+    const text=prose(String(value||''));
     let n=0;
     for(let i=0;i<text.length;i++){
       const code=text.charCodeAt(i);
@@ -102,5 +104,5 @@ window.N = (() => {
     for(const entry of tree(items,id))found.add(entry.item.id);
     return found;
   }
-  return {esc,icon,uid,dayKey,count,delta,button,textButton,name,clamp,time,download,file,imageData,tree,descendants};
+  return {esc,icon,uid,dayKey,count,prose,delta,button,textButton,name,clamp,time,download,file,imageData,tree,descendants};
 })();

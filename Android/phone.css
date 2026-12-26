@@ -62,7 +62,9 @@ html[lang=en] .sidebar .section-caption {font-size:clamp(15px,5vw,21px)}
 #phone-edit .icon-button {height:34px;width:34px}
 body:not(:has([data-pane=write])) #phone-edit,body:has(.app.focus) #navigation,body.ime #navigation,
 body:has(#opening:not([hidden])) #navigation {display:none}
-body.writing-ime .titlebar {display:none}
+body.writing-ime:not(:has(#picture-return)) .titlebar {display:none}
+.dock-pane[data-pane=outline] .pane-bar .toolbar-end .icon-button{width:clamp(38px,13vw,48px);height:44px}
+.dock-pane[data-pane=outline] .pane-bar .toolbar-end{gap:4px}
 body.ime .statusbar {height:31px}
 .dock-pane>.pane-bar,.split-workspace .dock-pane>.pane-bar {padding:0 9px;min-height:44px;gap:3px;height:auto;border-bottom:0}
 .dock-pane .pane-bar .view-tools {display:flex;gap:3px;align-items:center;overflow-x:auto;min-width:0;flex-wrap:nowrap;scrollbar-width:none}

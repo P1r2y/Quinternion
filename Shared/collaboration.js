@@ -1,4 +1,4 @@
-import { apply, capture, diff, equal, materialize, storyChanges, typingChanges } from './team-model.js';
+import { apply, capture, diff, equal, materialize, restoreItems, storyChanges, typingChanges } from './team-model.js';
 import { checkBook, checkedPatch, expandText, patch, replay } from '../server/wire.mjs';
 import { encodeChanges } from './client-changes.js';
 
@@ -114,6 +114,25 @@ function rebase(server, known, working, batches) {
   const localChanges = diff(known, working);
   if (!localChanges.length) return server;
   const { result, conflicts } = apply(server, localChanges, batches);
+  if(conflicts.some(c=>c.key==='title'))App.toast('作品标题同时被修改，云端原题为'+' '+server.title.slice(0,120));
+  if(conflicts.some(c=>c.field==='deletion'))App.toast('删除时有协作者修改，已保留最新内容');
+  // Chapter history only stores body text. Preserve the other writer's full
+  // record once per overwritten object, including outlines and custom fields.
+  const copies=new Set();
+  for(const {key,field} of conflicts){
+    if(!server[key]||!working[key]||!field||field==='deletion'||field==='parentId')continue;
+    if(key.startsWith('chapters/')&&field==='text')continue;
+    if(/^(chapters|people|queue|story|boards)\//.test(key))copies.add(key);
+  }
+  if(copies.size){
+    const order=result['trash/@']=[...result['trash/@']];
+    for(const key of copies){
+      const id=N.uid();
+      result['trash/'+id]={id,kind:key.split('/')[0],items:[server[key]],at:Date.now(),conflict:true};
+      order.push(id);
+    }
+    App.toast('协作冲突的副本已保留在回收站');
+  }
   // Keep both texts when overlapping replacements cannot be combined reliably.
   for (const { key, field } of conflicts) {
     if (!key.startsWith('chapters/') || field !== 'text' || !server[key] || !working[key]) continue;
@@ -272,6 +291,7 @@ async function exchange(r) {
     r.again = true;
   }
   r.failures = 0;
+  window.Shelf?.retryChecks();
   pending(r, !!App.state.cloud.flight || r.dirty.size > 0);
   progress(r, '在线');
 }
@@ -299,15 +319,15 @@ async function watch(r) {
       delta:true,
       sharedPins: true,
       awareness: Presence.awareness,
-      pictureVersion:r.pictureVersion,
+      pictureVersion:r.pictureVersion??0,
     });
     if (!active(r) || r.closing || r.status === '离线') return;
     ensurePresence(c, reply);
     Presence.receive(reply.roster);
     if(Number.isSafeInteger(reply.pictureVersion)&&r.pictureVersion!==reply.pictureVersion) {
       r.pictureVersion=reply.pictureVersion;
-      window.Shelf?.refresh(reply.pictureVersion);
-    }
+      window.Shelf?.refresh(reply.pictureVersion,reply.imageChecks===true);
+    }else window.Shelf?.retryChecks();
     if (!Number.isSafeInteger(reply.revision)) throw Error('服务器响应无效');
     if (reply.revision > App.state.cloud.revision && !(reply.own && r.running)) {
       if (reply.batches) r.notice = reply;
@@ -761,15 +781,23 @@ function openDialog() {
   };
 }
 export const Collaboration = {
+  restoreItems,
   get imageScheme(){return room?.imageScheme;},
   async images(options) {
     const c = App.state.cloud;
     if (!room || !c) throw Error('请先连接云端');
     const activeRoom=room;
-    const result = await request(c.auth,'images',{...options,id:c.id});
+    // Include the last local edit (including the snapshot made on leaving
+    // the chapter) in both the review and the server's confirmation check.
+    if(options.op==='references'||options.op==='delete'){
+      if(activeRoom.dirty.size||c.flight||activeRoom.running)await run(activeRoom);
+      if(!active(activeRoom)||activeRoom.closing)throw Error('已切换作品');
+      if(activeRoom.dirty.size||App.state.cloud?.flight)throw Error('更新尚未保存');
+    }
+    const result = await request(c.auth,'images',{...options,id:c.id,device:c.device});
     if(activeRoom===room && (options.op==='put'||options.op==='list'))
       activeRoom.imageScheme=result.imageScheme==='quinternion-image:'?result.imageScheme:undefined;
-    if (c.id !== App.state.cloud?.id) throw Error('已切换作品');
+    if (activeRoom!==room||c.id !== App.state.cloud?.id) throw Error('已切换作品');
     return result;
   },
   openDialog,
